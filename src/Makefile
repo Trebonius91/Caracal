@@ -5,7 +5,7 @@
 #   GNU Fortran compiler
 #FC = gfortran  
 #   Intel Fortran compiler
-#FC = ifort  
+#FC = mpiifort  
 #   GNU/Intel Fortran compiler for MPI version
 FC = mpifort
 #   GNU/Intel C compiler for the ASE wrapper
@@ -18,14 +18,32 @@ BINDIR = ~/bin
 LIBRARY = libcaracal.a
 CURRENT = $(shell pwd)
 
-#   The Python.h header files for the ASE wrapper
-PYINCLUDES = $(shell python3-config --includes)
-#   The absolute path of the directory with the Python files
+# Python executable of the active environment
+PYTHON = python3
+
+# Python include directories
+PYINCLUDES = $(shell $(PYTHON) -c "import sysconfig; print('-I' + sysconfig.get_path('include') + ' -I' + sysconfig.get_path('platinclude'))")
+
+# The absolute path of the directory with the Python files
 PYTHON_SRC_DIR = $(shell realpath ./C_API)
+
+# Python library directory
+PYTHON_LIBDIR = $(shell $(PYTHON) -c "import sysconfig; print(sysconfig.get_config_var('LIBDIR'))")
+
+# Python linking flags, including runtime library path
+PYTHON_LINK = -L$(PYTHON_LIBDIR) -Wl,-rpath,$(PYTHON_LIBDIR)
+
+# Python library name
+PYTHON_LIB = -lpython$(shell $(PYTHON) -c "import sysconfig; print(sysconfig.get_config_var('LDVERSION') or sysconfig.get_config_var('VERSION'))")
+
+#   The Python.h header files for the ASE wrapper
+#PYINCLUDES = $(shell python3-config --includes)
+#   The absolute path of the directory with the Python files
+#PYTHON_SRC_DIR = $(shell realpath ./C_API)
 #   For the final linking: the explicit location of the Python library
-PYTHON_LINK = $(shell python3-config --ldflags)
+#PYTHON_LINK = $(shell python3-config --ldflags)
 #   The name of the Python library, depending on the current version
-PYTHON_LIB = -lpython$(shell python3 -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')")
+#PYTHON_LIB = -lpython$(shell python3 -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')")
 
 
 #   Location of the GULP package, if compiled with Caracal
@@ -41,7 +59,9 @@ PYTHON_LIB = -lpython$(shell python3 -c "import sys; print(f'{sys.version_info.m
 #   The source files directory
 SRCDIR = src
 #   Fortran Compiler flags, should usually work
-FFLAGS = -cpp -fopenmp ${GULPFF} -fno-align-commons -DPARALLEL -fallow-argument-mismatch -O1 
+#
+FFLAGS = -cpp ${GULPFF} -fno-align-commons -DPARALLEL -O1
+#FFLAGS = -cpp -fopenmp ${GULPFF} -fno-align-commons -DPARALLEL -fallow-argument-mismatch -O1 
 #FFLAGS = -cpp -fopenmp ${GULPFF} -fno-align-commons -fallow-argument-mismatch -O1
 #   Fortran Compiler flags, debug version
 #FFLAGS =  -fno-align-commons -g -ffpe-trap=zero,invalid,overflow,underflow  #-ffree-form #-Wall # debug version!
