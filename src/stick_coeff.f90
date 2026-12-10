@@ -1153,11 +1153,11 @@ else
 !     (the gas phase molecule) are directed to the surface:
 !     If the z-momentum is positive, add a minus sign
 !
-      do j=natoms-1,natoms
-         if (p_i(3,j,1) .gt. 0) then
-            p_i(3,j,1)=-p_i(3,j,1)
-         end if
-      end do
+!      do j=natoms-1,natoms
+!         if (p_i(3,j,1) .gt. 0) then
+!            p_i(3,j,1)=-p_i(3,j,1)
+!         end if
+!      end do
 !
 !     Scale the total momentum of the gas phase molecule to the value ordered 
 !     by COLL_ENER:
@@ -1173,24 +1173,32 @@ else
 !
 !     Determine the total momentum vector of the gas phase molecule
 !
-      p_mol_tot=p_i(:,natoms-1,1)+p_i(:,natoms,1)
+!      p_mol_tot=p_i(:,natoms-1,1)+p_i(:,natoms,1)
 ! 
 !     Determine the length of the total momentum vector
 !
-      p_mol_abs=sqrt(p_mol_tot(1)**2+p_mol_tot(2)**2+p_mol_tot(3)**2)
+!      p_mol_abs=sqrt(p_mol_tot(1)**2+p_mol_tot(2)**2+p_mol_tot(3)**2)
 !
 !     Now increase the length of the total momentum vector of the gas phase
 !     molecules until it is equal to the proposed total energy of it
 !
-      p_factor=mom_fac/p_mol_abs
-  
-      if (p_factor .gt. 1) then
-         p_i(:,natoms-1,1)=p_i(:,natoms-1,1)+(p_factor-1)*p_mol_tot/p_mol_abs
-         p_i(:,natoms,1)=p_i(:,natoms,1)+(p_factor-1)*p_mol_tot/p_mol_abs 
-      else
-         p_i(:,natoms-1,1)=p_i(:,natoms-1,1)-(1-p_factor)*p_mol_tot
-         p_i(:,natoms,1)=p_i(:,natoms,1)-(1-p_factor)*p_mol_tot
-      end if
+!      p_factor=mom_fac/p_mol_abs
+! 
+!      if (p_factor .gt. 1) then
+!         p_i(:,natoms-1,1)=p_i(:,natoms-1,1)+(p_factor-1)*p_mol_tot/p_mol_abs
+!         p_i(:,natoms,1)=p_i(:,natoms,1)+(p_factor-1)*p_mol_tot/p_mol_abs 
+!      else
+!         p_i(:,natoms-1,1)=p_i(:,natoms-1,1)-(1-p_factor)*p_mol_tot
+!         p_i(:,natoms,1)=p_i(:,natoms,1)-(1-p_factor)*p_mol_tot
+!      end if
+!
+!     Set only orthogonal momentum, equal to total chosen momentum
+!
+      p_i(3,natoms-1,1)=0.d0
+      p_i(3,natoms,1)=0.d0
+      p_i(3,natoms-1,1)=-mom_fac*0.5d0
+      p_i(3,natoms,1)=-mom_fac*0.5d0
+
 
       do istep = 1, nstep
          analyze=.false.
