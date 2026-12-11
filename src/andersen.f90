@@ -140,9 +140,12 @@ subroutine random_init_local(rank)
 
 !
 !   If desired, set a manual random seed value to reproduce calculations
+!   Each MPI rank gets its own seed (shifted by the rank), else all 
+!   processes would generate identical random number sequences.
+!   For rank 0 (serial calculations), the seed is unchanged.
 !
     if (seed_manual) then
-       seed = seed_value
+       seed = seed_value + rank*166763
        call random_seed(put = seed)
     else 
        call system_clock(count=clock)

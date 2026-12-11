@@ -132,6 +132,10 @@ if (use_calc_rate .or. use_stick_coeff .or. rank .eq. 0) then
 !   p_i=0.d0
       nfree=0
       do i=1,natoms
+!
+!     stick_coeff.x: the gas phase molecule is not coupled to the thermostat
+!
+         if (use_stick_coeff .and. i .gt. natoms-stick_nat_mol) cycle
          if (at_move(i)) then
             nfree=nfree+3
          end if        

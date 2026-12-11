@@ -48,7 +48,8 @@ character(len=120)::string
 character(len=240)::xyzline
 character(len=1)::check_sel ! if T or F is noted in VASP POCARs
 integer::idummy ! dummy variable for line numbers..
-real(kind=8)::x_tmp,y_tmp,z_tmp  ! temporary coordinates of current atom
+real(kind=8)::r_tmp(3)  ! temporary coordinates of current atom
+character(len=120)::scale_line  ! POSCAR scaling factor line
 integer::nmax
 integer::rank   ! the MPI rank
 integer::tag2(1000) ! local array for atom numbering
@@ -106,10 +107,14 @@ if (trim(xyzfile) .eq. "POSCAR" .or. trim(xyzfile) .eq. "XDATCAR") then
    open (unit=ixyz,file=xyzfile,status='old')
    rewind (unit=ixyz)
    read(ixyz,*,err=60,end=60) 
-   read(ixyz,*,err=60,end=60) vasp_scale
+   read(ixyz,'(a)',err=60,end=60) scale_line
    read(ixyz,*,err=60,end=60) vasp_a_vec
    read(ixyz,*,err=60,end=60) vasp_b_vec
    read(ixyz,*,err=60,end=60) vasp_c_vec
+!
+!     Apply the scaling factor to the unit cell vectors
+!
+   call vasp_cell_scale(scale_line,rank)
    vasp_names="XX"
 !
 !     Read the elements for all atoms
@@ -149,29 +154,21 @@ if (trim(xyzfile) .eq. "POSCAR" .or. trim(xyzfile) .eq. "XDATCAR") then
    vasp_direct = .false.
    fix_atoms = .false.
    
+!
+!    As in VASP, only the first character of the lines is relevant:
+!     selective dynamics: S or s; Cartesian coordinates: C, c, K or k,
+!     else direct coordinates
+!
    read(ixyz,'(a)',err=60,end=60) string 
-   if (adjustl(trim(string)) .eq. "Selective dynamics" .or. & 
-          & adjustl(trim(string)) .eq. "selective dynamics" .or. &
-          & adjustl(trim(string)) .eq. "Selective" .or. &
-          & adjustl(trim(string)) .eq. "selective" .or. &
-          & adjustl(trim(string)) .eq. "Selective Dynamics" .or. &
-          & adjustl(trim(string)) .eq. "Selective Dynamics") then
+   string=adjustl(string)
+   if (string(1:1) .eq. "S" .or. string(1:1) .eq. "s") then
       vasp_selective = .true.
       fix_atoms = .true.
       allocate(fix_list(natoms))
-   else
-      if (adjustl(trim(string)) .eq. "direct" .or.  & 
-                  & adjustl(trim(string)) .eq. "Direct") then
-         vasp_direct = .true.
-      end if
-   end if
-   if (vasp_selective) then
       read(ixyz,'(a)',err=60,end=60) string
-      if (adjustl(trim(string)) .eq. "direct" .or. &
-                  & adjustl(trim(string)) .eq. "Direct") then
-         vasp_direct = .true.
-      end if
+      string=adjustl(string)
    end if
+   vasp_direct = (index("CcKk",string(1:1)) .eq. 0)
 !
 !     Now read in the coordinates
 !     If selective is activated, read in the first flag as well and 
@@ -190,16 +187,14 @@ if (trim(xyzfile) .eq. "POSCAR" .or. trim(xyzfile) .eq. "XDATCAR") then
          read(ixyz,*,err=60,end=60) x(i),y(i),z(i)
       end if
 !
-!     If direct coordinates are given, transform the coordinates to Angstrom!
+!     Transform the coordinates to Cartesian Angstrom (direct coordinates
+!     or scaling factor)
 !     
-      if (vasp_direct) then
-         x_tmp=x(i)
-         y_tmp=y(i)
-         z_tmp=z(i)
-         x(i)=(x_tmp*vasp_a_vec(1)+y_tmp*vasp_b_vec(1)+z_tmp*vasp_c_vec(1))*vasp_scale
-         y(i)=(x_tmp*vasp_a_vec(2)+y_tmp*vasp_b_vec(2)+z_tmp*vasp_c_vec(2))*vasp_scale
-         z(i)=(x_tmp*vasp_a_vec(3)+y_tmp*vasp_b_vec(3)+z_tmp*vasp_c_vec(3))*vasp_scale         
-      end if 
+      r_tmp=(/x(i),y(i),z(i)/)
+      call vasp_to_cart(r_tmp)
+      x(i)=r_tmp(1)
+      y(i)=r_tmp(2)
+      z(i)=r_tmp(3)
    end do
    if (vasp_selective) then
       fix_num=ind 

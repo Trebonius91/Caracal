@@ -34,7 +34,7 @@
 !     #################################################################
 !
 !     "stick_coeff" calculates the sticking coefficient of an arbitrary 
-!     diatomic molecule on an arbitrary surface
+!     (diatomic or polyatomic) molecule on an arbitrary surface
 !     
 !
 program stick_coeff
@@ -93,7 +93,6 @@ integer::psize,source,status(MPI_STATUS_SIZE)
 ! For box simulations with periodic boundary conditions
 real(kind=8)::e_pot_avg,e_kin_avg,e_tot_avg  ! averages for energies
 real(kind=8)::e_cov_avg,e_noncov_avg 
-real(kind=8),allocatable::q_result_act(:,:,:)
 character(len=50)::baro_name,coul_name ! which barostat shall be used
 !     periodic box size
 real(kind=8)::xmin,ymin,zmin,xmax,ymax,zmax
@@ -107,26 +106,19 @@ integer::bias_mode,keylines_backup
 integer::round,constrain
 !   for sticking coefficient calculations
 integer::num_traj  ! total number of trajectories
-integer::count,dest,loop_large,loop_rest
-integer::schedule,tag_mpi,traj_result
+integer::dest
+integer,parameter::tag_mpi=0  ! tag for all MPI messages
 integer::numwork,traj_act
-integer::test33
-character(len=80)::sys_com
+integer::next_traj,num_active
+integer,allocatable::job_of(:)  ! trajectory currently done by each worker
 real(kind=8),allocatable::message(:)
 real(kind=8)::coord_mat(3,3),coord_inv(3,3)
-real(kind=8)::q_act_frac(3)
 real(kind=8)::coll_ener,coll_e_at
-real(kind=8)::mom_fac
 real(kind=8)::bond_crit
-real(kind=8)::p_mol_tot(3),p_mol_abs
-real(kind=8)::p_factor
-real(kind=8)::z_com_init,bond_len_init ! abortion criteria
-real(kind=8)::bond_ads_vec(3)
+real(kind=8)::z_com_init ! abortion criterion
 integer::num_reactive,num_nonreactive,num_unfinished
 real(kind=8),allocatable::q_i_initial(:,:,:)  ! the initial structure
-character(len=50)::ener_ref
 logical::write_trajs
-real(kind=8)::q_i1_frac(3),q_i2_frac(3)
 !   The OMP time measurement
 real(kind=8)::time1_omp,time2_omp
 !     the MPI rank 
@@ -141,8 +133,33 @@ integer :: num_steps_crit                 !Number of steps the molecule needs to
 real(kind=8) :: z_crit                    !Height below which molecule needs to stay for be trapped (q_i(3, num_metal_crit,...) + d_crit)
 real(kind=8),parameter :: d_crit = 6.50   !Distance above surface inside which molecule needs to stay, in Bohr               
 integer, parameter :: t_crit = 200        !Time during which molecule needs to stay below z_crit, in fs
-integer :: num_metal_crit                 !Number of the atom used to determine surface height        
+integer :: num_metal_crit = 0             !Number of the atom used to determine surface height        
 logical :: new_crit = .false.             !Logical for switching on new reactivity criteria 
+
+!   For the initial state of the gas phase molecule (molecule { } section)
+integer::nat_mol                          ! number of atoms in the gas phase molecule
+integer::mol_first                        ! index of its first atom (natoms-nat_mol+1)
+real(kind=8)::init_height                 ! initial height of the molecule's COM above the surface (Angstrom)
+real(kind=8)::mass_mol                    ! total mass of the molecule
+real(kind=8)::z_surf_top                  ! z coordinate of the upper surface edge (bohr)
+real(kind=8)::r_mol                       ! largest distance of a molecule atom from its COM (bohr)
+real(kind=8)::com_ref(3)
+real(kind=8),allocatable::mol_ref(:,:)    ! reference geometry of the molecule, COM in the origin (bohr)
+real(kind=8),allocatable::dist_ref(:,:)   ! reference interatomic distances in the molecule (bohr)
+logical::mol_section,mol_section_end
+real(kind=8)::rnd(5)  ! random numbers for the initial state of the molecule
+real(kind=8)::eul(3)  ! Euler angles (z-y-z convention) of the molecule rotation
+real(kind=8)::rot(3,3)  ! rotation matrix of the molecule
+real(kind=8)::com_act(3)  ! actual initial center of mass of the molecule (bohr)
+real(kind=8)::pos_act(3),frac_act(3),vec_act(3)  ! actual position/direct coord./vector
+real(kind=8)::v_z,p_com_z  ! COM velocity/momentum of the molecule orthogonal to surface
+real(kind=8)::z_com_act  ! actual z coordinate of the molecule's center of mass
+real(kind=8),parameter::pi_val=3.14159265358979323846d0  ! the pi
+logical::classified  ! if the actual trajectory could be classified
+logical::dissociated  ! if the molecule has dissociated (bond length criterion)
+character(len=80)::sys_com  ! name of the trajectory file
+!   Header of the MPI result message: result + initial COM x,y + 3 Euler angles
+integer,parameter::n_head=6
 
 
 !
@@ -255,7 +272,6 @@ dtdump=1.d0
 bias_mode=0  ! no umbrella sampling as default
 num_traj=0
 coll_ener=0.d0
-ener_ref="none"
 write_trajs=.false.
 bond_crit=2.0d0
 allocate(dxi_act(3,natoms))
@@ -291,14 +307,14 @@ do i = 1, nkey_lines
 !    Number of sticking coefficient trajectories
    else if (keyword(1:11) .eq. 'NUM_TRAJS ') then
       read(record,*) names,num_traj
-!    The collision energy of the molecule in eV
-   else if (keyword(1:11) .eq. 'COLL_ENER ') then
-      read(record,*) names,coll_ener
-!    If the collision energy shall be given with respect to the 
-!     total velocity vector or with respect to the fraction of the 
-!     vector normal to the surface
+!    Obsolete: the collision energy (molecule section) is always 
+!     the kinetic energy of the molecule orthogonal to the surface
    else if (keyword(1:11) .eq. 'ENER_REF ') then
-      read(record,*) names,ener_ref
+      if (rank .eq. 0) then
+         write(*,*) "Note: the ENER_REF keyword is obsolete and will be ignored."
+         write(*,*) " COLL_ENER (molecule section) is the collision energy orthogonal"
+         write(*,*) " to the surface."
+      end if
 !    If xyz files of all the trajectories shall be written into
 !     the main calculation folder (else, only final structures are
 !     written)
@@ -317,9 +333,73 @@ do i = 1, nkey_lines
 
    else if (keyword(1:15) .eq. 'NEW_CRIT') then
       new_crit = .true.
-
-
-
+   end if
+end do
+!
+!     Read the molecule { } section: definition of the gas phase molecule 
+!     and its initial state
+!
+nat_mol=2
+init_height=-1.d0
+mol_section=.false.
+do i = 1, nkey_lines
+   next = 1
+   record = keyline(i)
+   call upcase (record)
+   if (trim(adjustl(record)) .eq. 'MOLECULE {' .or. trim(adjustl(record)) &
+              &  .eq. 'MOLECULE{') then
+      mol_section=.true.
+      mol_section_end=.false.
+      do j=1,nkey_lines-i
+         next=1
+         record = keyline(i+j)
+         call gettext (record,keyword,next)
+         call upcase (keyword)
+         if (keyword(1:1) .eq. '}') then
+            mol_section_end=.true.
+            exit
+         end if
+!    The collision energy of the molecule (orthogonal to the surface), in eV
+         if (keyword(1:11) .eq. 'COLL_ENER ') then
+            read(record,*,iostat=readstat) names,coll_ener
+            if (readstat .ne. 0) then
+               if (rank .eq. 0) then
+                  write(*,*) "Correct format: COLL_ENER [energy (eV)]"
+               end if
+               call fatal
+            end if
+!    Initial height of the molecule's center of mass above the surface, in Angstrom
+         else if (keyword(1:13) .eq. 'INIT_HEIGHT ') then
+            read(record,*,iostat=readstat) names,init_height
+            if (readstat .ne. 0) then
+               if (rank .eq. 0) then
+                  write(*,*) "Correct format: INIT_HEIGHT [height (Angstrom)]"
+               end if
+               call fatal
+            end if
+!    Number of atoms in the molecule (the last NATOMS atoms of the structure)
+         else if (keyword(1:11) .eq. 'NATOMS ') then
+            read(record,*,iostat=readstat) names,nat_mol
+            if (readstat .ne. 0) then
+               if (rank .eq. 0) then
+                  write(*,*) "Correct format: NATOMS [number of atoms]"
+               end if
+               call fatal
+            end if
+         else if (len_trim(keyword) .gt. 0) then
+            if (rank .eq. 0) then
+               write(*,*) "Unknown keyword in the molecule section: ",trim(keyword)
+            end if
+            call fatal
+         end if
+      end do
+      if (.not. mol_section_end) then
+         if (rank .eq. 0) then
+            write(*,*) "The molecule section has no second delimiter! (})"
+         end if
+         call fatal
+      end if
+      exit
    end if
 end do
 !
@@ -327,6 +407,7 @@ end do
 !
 nvt=.false.
 npt=.false.
+nve=.false.
 if (nbeads .lt. 1) then
    if (rank .eq. 0) then
       write(*,*) "The number of RPMD beads must be positive!"
@@ -366,25 +447,46 @@ if (num_traj .eq. 0) then
    end if
    call fatal 
 end if
-if (coll_ener .lt. 1D-9) then
+if (.not. mol_section) then
    if (rank .eq. 0) then
-      write(*,*) "Plase give the collision energy of the molecule with the "
-      write(*,*) " COLL_ENER keyword in eV, larger than zero!"
+      write(*,*) "Please define the gas phase molecule with the molecule section:"
+      write(*,*) " molecule {"
+      write(*,*) "    coll_ener [collision energy orthogonal to the surface (eV)]"
+      write(*,*) "    init_height [initial height of the COM above the surface (Angstrom)]"
+      write(*,*) "    natoms [number of atoms in the molecule (the last ones in POSCAR)]"
+      write(*,*) " }"
    end if
    call fatal
 end if
-call upcase(ener_ref)
-if (ener_ref .eq. "TOTAL") then
+if (coll_ener .lt. 1D-9) then
    if (rank .eq. 0) then
-      write(*,*) "The collision energy is given for the total velocity."
+      write(*,*) "Please give the collision energy of the molecule with the "
+      write(*,*) " COLL_ENER keyword (molecule section) in eV, larger than zero!"
    end if
-else if (ener_ref .eq. "ORTHO") then
+   call fatal
+end if
+if (init_height .le. 0.d0) then
    if (rank .eq. 0) then
-      write(*,*) "The collision energy is given orthogonal to the surface."
+      write(*,*) "Please give the initial height of the molecule above the surface"
+      write(*,*) " with the INIT_HEIGHT keyword (molecule section) in Angstrom, larger than zero!"
    end if
-else
+   call fatal
+end if
+if (nat_mol .lt. 1 .or. nat_mol .ge. natoms) then
    if (rank .eq. 0) then
-      write(*,*) "Please give the ENER_REF keyword!"
+      write(*,*) "The number of atoms in the molecule (NATOMS keyword, molecule section)"
+      write(*,*) " must be at least one and smaller than the total number of atoms!"
+   end if
+   call fatal
+end if
+!
+!     The gas phase molecule is excluded from the thermostats
+!
+stick_nat_mol=nat_mol
+if (nat_mol .eq. 1 .and. .not. new_crit) then
+   if (rank .eq. 0) then
+      write(*,*) "For a single atom, the bond length reactivity criterion cannot be"
+      write(*,*) " used! Please activate the NEW_CRIT option."
    end if
    call fatal
 end if
@@ -401,9 +503,27 @@ if (bond_crit .lt. 1.d0) then
    if (rank .eq. 0) then
       write(*,*) "Please give a reactive bond length fraction of at least 1 times the"
       write(*,*) "  initial bond length (keyword BOND_CRIT)!"
+   end if
+   call fatal
+end if
+if (new_crit) then
+   if (num_metal_crit .lt. 1 .or. num_metal_crit .gt. natoms-nat_mol) then
+      if (rank .eq. 0) then
+         write(*,*) "The NEW_CRIT option needs the number of a surface atom that"
+         write(*,*) " defines the surface height (keyword Z_ATOM)!"
+      end if
       call fatal
    end if
 end if
+!
+!     Read in the potential energy surface 
+!
+call read_pes(rank)
+
+!
+!    The write frequency (at least every step, to avoid mod(istep,0))
+!
+iwrite = max(1,nint(dtdump/(dt)))
 !
 !     If write_trajs is false, set the writing frequency to an extremely 
 !      low value such that in reality, no frames are written
@@ -411,15 +531,6 @@ end if
 if (.not. write_trajs) then
    iwrite=1000000
 end if        
-!
-!     Read in the potential energy surface 
-!
-call read_pes(rank)
-
-!
-!    The write frequency
-!
-iwrite = nint(dtdump/(dt))
 
 
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
@@ -569,7 +680,7 @@ end if
 !
 !     define the beta parameter for thermodynamics
 !
-beta=1.d0/(kelvin*k_B)
+if (kelvin .gt. 0.d0) beta=1.d0/(kelvin*k_B)
 !
 !     convert timestep to atomic units!
 !
@@ -673,6 +784,11 @@ if (read_vel) then
 
       close(291)
    end if
+!
+!     The trajectories are calculated by the worker processes: they need
+!     the starting velocities as well!
+!
+   call mpi_bcast(vel_start,natoms*3,MPI_DOUBLE_PRECISION,0,MPI_COMM_WORLD,ierr)
 end if
 
 !
@@ -732,6 +848,13 @@ if (periodic .or. box_walls) then
 !
       vel_baro=0.d0
     end if
+end if
+if (.not. coord_vasp) then
+   if (rank .eq. 0) then
+      write(*,*) "The stick_coeff program needs a periodic structure in VASP"
+      write(*,*) " format (POSCAR) as input, the unit cell vectors are needed!"
+   end if
+   call fatal
 end if
 if (npt .and. coord_vasp) then
    if (rank .eq. 0) then
@@ -819,13 +942,20 @@ if (rank .eq. 0) then
    if (write_trajs) then
       write(*,'(a,f13.5,a)') "  - Trajectory frames will be written every",dtdump," fs"
    end if
+   write(*,'(a,i6)') "  - Number of atoms in the gas phase molecule: ",nat_mol
+   write(*,'(a,f12.5)') "  - Collision energy orthogonal to the surface (eV): ",coll_ener
+   write(*,'(a,f12.5)') "  - Initial height of the molecule above the surface (Angstrom): ", &
+              & init_height
+   write(*,*) " - Random lateral positions (whole unit cell) and orientations"
+   if (new_crit) then
+      write(*,'(a,i6)') "  - Reactivity criterion: residence time close to surface, ref. atom ", &
+                 & num_metal_crit
+   else
+      write(*,'(a,f12.5)') "  - Bond length elongation reactivity criterion: ",bond_crit
+   end if
    if (nvt) then
       write(*,'(a,f12.5)') "  - Desired temperature (K): ",kelvin
       write(*,*) " - The temperature will be applied by the ",trim(thermo)," thermostat"
-      write(*,'(a,f12.5)') "  - Initial total kinetic energy of the molecule (eV): ",coll_ener
-      write(*,'(a,f12.5)') "  - Bond length elongation reactivity criterion: ",bond_crit
-      if (periodic) then
-      end if
       if (box_walls) then
          write(*,*) " - The hard walled box has the dimensions (x,y,z) (Angstrom):"
          write(*,'(a,f14.6,f14.6,f14.6)') "    ",boxlen_x*bohr,boxlen_y*bohr,boxlen_z*bohr
@@ -868,69 +998,98 @@ call mpi_barrier(mpi_comm_world,ierr)
 !     integrate equations of motion to take a time step
 !
 if (afm_run) afm_steps=nstep
-l=1
-j=1
-if (afm_run) force_avg(:)=0
-if (afm_run) len_avg(:)=0
 
-allocate(message(1+nbeads*natoms*3))
-
-
+allocate(message(n_head+nbeads*natoms*3))
 !
-!    Now enter the main loop for the trajectories
-!
-!    Distribute the jobs on all MPI slave processes
-!
-loop_large=int((num_traj)/(psize-1))
-loop_rest=mod(num_traj,psize-1)
-!
-!     define default count value for MPI communication
-!
-count=1
-tag_mpi=0
-test33=num_traj
-allocate(q_result_act(3,natoms,psize-1))
-!
-!    Initial center of mass of the molecule (z-axis), as 
-!    determination for the reactivity
-!
-z_com_init=(q_i(3,natoms-1,1)+q_i(3,natoms,1))/2d0
-!
-!    Initial bond length of the molecue, as determination for the 
-!    reactivy
+!    The lattice matrix of the periodic cell (columns: a, b and c vectors
+!    in Angstrom, the VASP scaling factor is already applied), needed to apply the
+!    minimum image convention to the molecular bond vector and to write
+!    the final structures in direct coordinates
 !
 coord_mat(:,1)=vasp_a_vec(:)
 coord_mat(:,2)=vasp_b_vec(:)
 coord_mat(:,3)=vasp_c_vec(:)
-!
-!    Calculate bond vector in direct coordinates and remove image flags
-!
 call matinv3(coord_mat,coord_inv)
-
-q_i1_frac=matmul(coord_inv,q_i(:,natoms-1,1)*bohr)
-q_i2_frac=matmul(coord_inv,q_i(:,natoms,1)*bohr)
-
-bond_ads_vec=q_i1_frac-q_i2_frac
 !
-!    Correct the x,y and z components
+!    The surface plane must be the xy plane: the a and b vectors 
+!    must not have z components
 !
-do while (abs(bond_ads_vec(1)) .gt. 0.5d0)
-   bond_ads_vec(1)=bond_ads_vec(1)-sign(1.0d0,bond_ads_vec(1))
+if (abs(coord_mat(3,1)) .gt. 1.d-6 .or. abs(coord_mat(3,2)) .gt. 1.d-6) then
+   if (rank .eq. 0) then
+      write(*,*) "The surface must lie in the xy plane: the a and b unit cell vectors"
+      write(*,*) " must not have z components!"
+   end if
+   call fatal
+end if
+!
+!    Reference geometry of the gas phase molecule (the last nat_mol atoms):
+!    make it whole (minimum image with respect to its first atom) and 
+!    move its center of mass into the origin
+!
+mol_first=natoms-nat_mol+1
+allocate(mol_ref(3,nat_mol),dist_ref(nat_mol,nat_mol))
+mass_mol=0.d0
+com_ref=0.d0
+do i=1,nat_mol
+   vec_act=q_i(:,mol_first+i-1,1)-q_i(:,mol_first,1)
+   frac_act=matmul(coord_inv,vec_act*bohr)
+   frac_act=frac_act-anint(frac_act)
+   mol_ref(:,i)=q_i(:,mol_first,1)+matmul(coord_mat,frac_act)/bohr
+   mass_mol=mass_mol+mass(mol_first+i-1)
+   com_ref=com_ref+mass(mol_first+i-1)*mol_ref(:,i)
 end do
-do while (abs(bond_ads_vec(2)) .gt. 0.5d0)
-   bond_ads_vec(2)=bond_ads_vec(2)-sign(1.0d0,bond_ads_vec(2))
+com_ref=com_ref/mass_mol
+r_mol=0.d0
+do i=1,nat_mol
+   mol_ref(:,i)=mol_ref(:,i)-com_ref
+   r_mol=max(r_mol,sqrt(dot_product(mol_ref(:,i),mol_ref(:,i))))
 end do
-do while (abs(bond_ads_vec(3)) .gt. 0.5d0)
-   bond_ads_vec(3)=bond_ads_vec(3)-sign(1.0d0,bond_ads_vec(3))
+!
+!    Reference interatomic distances of the molecule, for the bond length
+!    reactivity criterion
+!
+do i=1,nat_mol
+   do j=1,nat_mol
+      dist_ref(i,j)=sqrt(dot_product(mol_ref(:,i)-mol_ref(:,j),mol_ref(:,i)-mol_ref(:,j)))
+   end do
 end do
 !
-!    Convert back to cartesian coordinates 
+!    Upper edge of the surface (highest z coordinate of all other atoms) and
+!    initial z coordinate of the molecule's center of mass 
+!    The latter also is the nonreactivity criterion (molecule moves above it)
 !
-bond_ads_vec=matmul(coord_mat,bond_ads_vec/bohr)
+z_surf_top=maxval(q_i(3,1:mol_first-1,1))
+z_com_init=z_surf_top+init_height/bohr
 !
-!    Determine the initial bond length
+!    The molecule must fit into the unit cell for all orientations 
 !
-bond_len_init=sqrt(dot_product(bond_ads_vec,bond_ads_vec))
+if (z_com_init+r_mol .ge. coord_mat(3,3)/bohr) then
+   if (rank .eq. 0) then
+      write(*,*) "The molecule does not fit into the unit cell at the chosen INIT_HEIGHT!"
+      write(*,'(a,f12.5,a)') "  Upper surface edge: ",z_surf_top*bohr," Angstrom"
+      write(*,'(a,f12.5,a)') "  Highest possible molecule atom: ",(z_com_init+r_mol)*bohr, &
+                 & " Angstrom"
+      write(*,'(a,f12.5,a)') "  Height of the unit cell: ",coord_mat(3,3)," Angstrom"
+   end if
+   call fatal
+end if
+if (rank .eq. 0) then
+   write(*,'(a,f12.5,a)') "  - Upper edge of the surface (z): ",z_surf_top*bohr," Angstrom"
+end if
+if (init_height/bohr .le. r_mol) then
+   if (rank .eq. 0) then
+      write(*,*) "Warning: INIT_HEIGHT is smaller than the radius of the molecule!"
+      write(*,*) " For some orientations, atoms of the molecule will be placed below"
+      write(*,*) " the upper edge of the surface."
+   end if
+end if
+!
+!    Number of MD steps the molecule needs to stay close to the surface
+!    in order to be counted as reactive (NEW_CRIT option)
+!
+if (new_crit) then
+   num_steps_crit = max(1,int(t_crit/(dt*2.41888428d-2)))
+end if
 !
 !    Total number of trajectories according to assignment
 !
@@ -944,203 +1103,135 @@ allocate(q_i_initial(3,natoms,nbeads))
 q_i_initial=q_i
 !
 !    Open file where all final trajectory positions 
-!    will be written
+!    will be written (only the master process writes them!)
 !
-open(unit=57,file="XDATCAR_final",status="replace")
-open(unit=58,file="traj_results.dat",status="replace")
-write(58,*)  "This file contains the final status of all sticking coefficient trajectories!"
-xdat_first=.true.
 if (rank .eq. 0) then
-!
-!     at first, give each slave a task until all full rounds are finished
-!
-   do i=1,loop_large+1
-      do j=1,psize-1
-         schedule=i
-         if (i .eq. loop_large+1) then
-            if (j .gt. loop_rest) then
-               schedule=-1
-            else
-               cycle
-            end if
-         end if
-         dest=j
-!
-!     Send number of trajectory to slave process
-!
-         call mpi_send(schedule, count, MPI_DOUBLE_PRECISION, dest,tag_mpi,MPI_COMM_WORLD,ierr)
-      end do
-!
-!     recieve results from all slaves for the i'th round
-!     Only consider first bead now (later maybe centroid?)
-!     and add status of current run (reactive, nonreactive, n.a.) to traj_results.dat file
-!
-      do j=1,psize-1
-         if (i .lt. loop_large+1) then
-            traj_act=(schedule-1)*(psize-1)+j
-            call mpi_recv(message, 3*natoms*nbeads+1, MPI_DOUBLE_PRECISION, MPI_ANY_SOURCE,tag_mpi, &
-               & MPI_COMM_WORLD,status,ierr)
-            do k=1,1
-               do l=1,natoms
-                  do m=1,3
-                     q_result_act(m,l,j)=message((l-1)*3+m+1)
-                  end do
-               end do
-            end do
-            if (message(1) .gt. 0.99999d0) then
-               write(58,*) "Trajectory",traj_act,": reactive!"   
-               num_reactive=num_reactive+1            
-            else if (message(1) .lt. 0.00001d0) then
-               write(58,*) "Trajectory",traj_act,": not reactive!"
-               num_nonreactive=num_nonreactive+1
-            else 
-               write(58,*) "Trajectory",traj_act,": unfinished!"
-               num_unfinished=num_unfinished+1
-            end if
-         end if
-      end do
-!
-!     Append final structures of current run to XDATCAR_end file
-!
-      do j=1,psize-1
-         if (i .lt. loop_large+1) then
-            traj_act=(schedule-1)*(psize-1)+j
-            if (xdat_first) then
-               write(57,'(a,i9,a)') "Final sticking coefficient structures, step=trajectory number"
-               write(57,*) vasp_scale
-               write(57,*) vasp_a_vec
-               write(57,*) vasp_b_vec
-               write(57,*) vasp_c_vec
-               do k=1,nelems_vasp
-                  write(57,'(a,a)',advance="no") " ",trim(vasp_names(k))
-               end do
-               write(57,*)
-               write(57,*) vasp_numbers(1:nelems_vasp)
-               xdat_first=.false.
-            end if
-            write(57,'(a,i9)') "Direct final structure of trajectory ",traj_act
-!
-!     As in usual CONTCAR files, give the positions in direct coordinates!
-!     convert them back from cartesians, by using the inverse matrix
-!
-            coord_mat(:,1)=vasp_a_vec(:)
-            coord_mat(:,2)=vasp_b_vec(:)
-            coord_mat(:,3)=vasp_c_vec(:)
-         
-            call matinv3(coord_mat,coord_inv)
+   open(unit=57,file="XDATCAR_final",status="replace")
+   open(unit=58,file="traj_results.dat",status="replace")
+   write(58,'(a)') "# This file contains the final status of all sticking coefficient trajectories!"
+   write(58,'(a)') "# Columns: trajectory, result, initial center of mass x and y (Angstrom),"
+   write(58,'(a)') "#  Euler angles alpha, beta, gamma (degrees, z-y-z convention, rotation"
+   write(58,'(a)') "#  relative to the molecule orientation in the input structure)"
+   xdat_first=.true.
+end if
 
-            do k=1,natoms
-               q_act_frac=matmul(coord_inv,q_result_act(:,k,j)*bohr)
-               write(57,*) q_act_frac(:)
-            end do
-         end if
-      end do
-   end do
+if (rank .eq. 0 .and. psize .gt. 1) then
 !
-!     If the total number of jobs is no multiple of the number of processors,
-!      do the remaining jobs separately
+!     Master process: distribute the trajectories dynamically on the 
+!     worker processes. Each worker gets a new trajectory as soon as it
+!     has sent back the result of its previous one. 
+!     job_of(i) stores the trajectory currently calculated by worker i
 !
-   do j=1,loop_rest
-      dest=j
-!
-!     Send number of trajectory to slave process
-!
-      call mpi_send(i-1, count, MPI_DOUBLE_PRECISION, dest,tag_mpi,MPI_COMM_WORLD,ierr)
-   end do
-
-!
-   do j=1,loop_rest
-      call mpi_recv(message, 3*natoms*nbeads+1, MPI_DOUBLE_PRECISION, MPI_ANY_SOURCE,tag_mpi, &
-         & MPI_COMM_WORLD,status,ierr)
-      do k=1,1
-         do l=1,natoms
-            do m=1,3
-               q_result_act(m,l,j)=message((l-1)*3+m+1)
-            end do
-         end do
-      end do
-      if (message(1) .gt. 0.99999d0) then
-         write(58,*) "Trajectory",traj_act,": reactive!"
-         num_reactive=num_reactive+1
-      else if (message(1) .lt. 0.00001d0) then
-         write(58,*) "Trajectory",traj_act,": not reactive!"
-         num_nonreactive=num_nonreactive+1
+   allocate(job_of(psize-1))
+   job_of=-1
+   next_traj=1
+   num_active=0
+   do dest=1,psize-1
+      if (next_traj .le. num_traj) then
+         call mpi_send(next_traj,1,MPI_INTEGER,dest,tag_mpi,MPI_COMM_WORLD,ierr)
+         job_of(dest)=next_traj
+         next_traj=next_traj+1
+         num_active=num_active+1
       else
-         write(58,*) "Trajectory",traj_act,": unfinished!"
-         num_unfinished=num_unfinished+1
+         call mpi_send(-1,1,MPI_INTEGER,dest,tag_mpi,MPI_COMM_WORLD,ierr)
       end if
-
    end do
 !
-!     Append final structures to XDATCAR_end file
+!     Receive the results and send new jobs/termination signals
 !
-   do j=1,loop_rest
-      traj_act=(i-2)*(psize-1)+j
-      if (xdat_first) then
-         write(57,'(a,i9,a)') "Final sticking coefficient structures, from stick_coeff.x"
-         write(57,*) vasp_scale
-         write(57,*) vasp_a_vec
-         write(57,*) vasp_b_vec
-         write(57,*) vasp_c_vec
-         do k=1,nelems_vasp
-            write(57,'(a,a)',advance="no") " ",trim(vasp_names(k))
-         end do
-         write(57,*)
-         write(57,*) vasp_numbers(1:nelems_vasp)
-         xdat_first=.false.
+   do while (num_active .gt. 0)
+      call mpi_recv(message,3*natoms*nbeads+n_head,MPI_DOUBLE_PRECISION,MPI_ANY_SOURCE, &
+         & tag_mpi,MPI_COMM_WORLD,status,ierr)
+      source=status(MPI_SOURCE)
+      call stick_result(job_of(source),n_head,message,coord_inv,num_reactive, &
+         & num_nonreactive,num_unfinished)
+      num_active=num_active-1
+      if (next_traj .le. num_traj) then
+         call mpi_send(next_traj,1,MPI_INTEGER,source,tag_mpi,MPI_COMM_WORLD,ierr)
+         job_of(source)=next_traj
+         next_traj=next_traj+1
+         num_active=num_active+1
+      else
+         call mpi_send(-1,1,MPI_INTEGER,source,tag_mpi,MPI_COMM_WORLD,ierr)
+         job_of(source)=-1
       end if
-      write(57,'(a,i9)') "Direct final structure of trajectory ",traj_act
-!
-!     As in usual CONTCAR files, give the positions in direct coordinates!
-!     convert them back from cartesians, by using the inverse matrix
-!
-      do k=1,natoms
-         q_act_frac=matmul(coord_inv,q_result_act(:,k,j)*bohr)
-         write(57,*) q_act_frac(:)
-      end do
    end do
-
-   do j=1,loop_rest
-      dest=j
-      call mpi_send(-1, count, MPI_DOUBLE_PRECISION, dest,tag_mpi,MPI_COMM_WORLD,ierr)
-   end do
-
 else 
-   source=0
-   message=rank
-   do
-      call mpi_recv(numwork, count, MPI_DOUBLE_PRECISION, 0,tag_mpi,MPI_COMM_WORLD,status,ierr)
-      num_traj=test33
 !
-!     If no more samplings are to do, exit with the current worker
-!       
-      if (numwork .eq. -1) then
-         exit
+!     Worker process: calculate trajectories until the termination 
+!      signal (-1) is received
+!     If only one process is used (serial calculation), it calculates
+!      all trajectories one after another
+!
+   numwork=0
+   do
+      if (psize .eq. 1) then
+         numwork=numwork+1
+         if (numwork .gt. num_traj) exit
+      else
+         call mpi_recv(numwork,1,MPI_INTEGER,0,tag_mpi,MPI_COMM_WORLD,status,ierr)
+         if (numwork .eq. -1) exit
       end if
+      traj_act=numwork
 !
 !     Set structure of the worker to the initial structure 
 !
       q_i=q_i_initial
-!
-!     Define the number of the current trajectory
-!
-
-      traj_act=(numwork-1)*(psize-1)+rank
+      num_steps=0
       write(*,'(a,i7,a,i7,a)') " Start trajectory",traj_act," of ",num_traj," ..."
 !
-!     File name for trajectory file of each trajectory (only is write_traj is activated!)
+!     Place the gas phase molecule randomly above the surface:
+!     - random x,y position of its center of mass in the whole unit cell
+!       (uniform in direct coordinates along the a and b vectors)
+!     - z position of its center of mass: INIT_HEIGHT above the surface
+!     - random orientation: Euler angles (z-y-z convention), sampled 
+!       uniformly on the rotation group (cos(beta) uniform in [-1,1])
+!     The same structure is used for all beads.
 !
-      if (traj_act .lt. 10) then
-         write(sys_com,'(a,i1,a)') "traj",traj_act,".xyz"
-      else if (traj_act .lt. 100) then
-         write(sys_com,'(a,i2,a)') "traj",traj_act,".xyz"
-      else if (traj_act .lt. 1000) then
-         write(sys_com,'(a,i3,a)') "traj",traj_act,".xyz"
-      else if (traj_act .lt. 10000) then
-         write(sys_com,'(a,i4,a)') "traj",traj_act,".xyz"
-      else
-         write(sys_com,'(a,i4,a)') "traj",traj_act,".xyz"
-      end if
+      call random_number(rnd)
+      eul(1)=2.d0*pi_val*rnd(1)
+      eul(2)=acos(2.d0*rnd(2)-1.d0)
+      eul(3)=2.d0*pi_val*rnd(3)
+!
+!     The rotation matrix R=R_z(alpha)*R_y(beta)*R_z(gamma)
+!
+      rot(1,1)=cos(eul(1))*cos(eul(2))*cos(eul(3))-sin(eul(1))*sin(eul(3))
+      rot(1,2)=-cos(eul(1))*cos(eul(2))*sin(eul(3))-sin(eul(1))*cos(eul(3))
+      rot(1,3)=cos(eul(1))*sin(eul(2))
+      rot(2,1)=sin(eul(1))*cos(eul(2))*cos(eul(3))+cos(eul(1))*sin(eul(3))
+      rot(2,2)=-sin(eul(1))*cos(eul(2))*sin(eul(3))+cos(eul(1))*cos(eul(3))
+      rot(2,3)=sin(eul(1))*sin(eul(2))
+      rot(3,1)=-sin(eul(2))*cos(eul(3))
+      rot(3,2)=sin(eul(2))*sin(eul(3))
+      rot(3,3)=cos(eul(2))
+!
+!     New center of mass of the molecule
+!
+      com_act=(rnd(4)*coord_mat(:,1)+rnd(5)*coord_mat(:,2))/bohr
+      com_act(3)=z_com_init
+!
+!     Rotate the molecule around its center of mass and move it to its 
+!      new position; atoms outside the cell are moved back along a and b
+!
+      do i=1,nat_mol
+         pos_act=com_act+matmul(rot,mol_ref(:,i))
+         frac_act=matmul(coord_inv,pos_act*bohr)
+         frac_act(1:2)=frac_act(1:2)-floor(frac_act(1:2))
+         pos_act=matmul(coord_mat,frac_act)/bohr
+         do k=1,nbeads
+            q_i(:,mol_first+i-1,k)=pos_act
+         end do
+      end do
+!
+!     Store the initial state of the molecule in the result message:
+!      x,y coordinates of the center of mass (Angstrom) and Euler angles (degrees)
+!
+      message(2:3)=com_act(1:2)*bohr
+      message(4:6)=eul*180.d0/pi_val
+!
+!     File name for trajectory file of each trajectory (only if write_trajs is activated!)
+!
+      write(sys_com,'(a,i0,a)') "traj",traj_act,".xyz"
       if (write_trajs) then
          open(unit=28,file=sys_com,status="replace")
       end if
@@ -1161,15 +1252,12 @@ else
 !
 !     Scale the total momentum of the gas phase molecule to the value ordered 
 !     by COLL_ENER:
-!     Calculation: COLL_ENER is the total kinetic energy of the molecule, in eV
+!     Calculation: COLL_ENER is the kinetic energy of the molecule orthogonal
+!     to the surface, in eV
 !     The momentum p_i in Caracal is given in atomic units: hbar/a_0 
-!     firt, convert kinetic energy to Hartree:
+!     first, convert kinetic energy to Hartree:
 !   
       coll_e_at=coll_ener/evolt
-!
-!     Then, use the formula for momentum from kinetic energy (p=sqrt(2m*Ek)):
-!
-      mom_fac=sqrt(2*(mass(natoms-1)+mass(natoms))*coll_e_at)
 !
 !     Determine the total momentum vector of the gas phase molecule
 !
@@ -1192,22 +1280,29 @@ else
 !         p_i(:,natoms,1)=p_i(:,natoms,1)-(1-p_factor)*p_mol_tot
 !      end if
 !
-!     Set only orthogonal momentum, equal to total chosen momentum
+!     Set the momentum of the molecule's center of mass orthogonal to the 
+!      surface such that its kinetic energy equals COLL_ENER: the center 
+!      of mass velocity is v_z=-sqrt(2E/M).
+!     The internal motion of the molecule and the lateral motion of its 
+!      center of mass (e.g., thermal, from mdinit) are kept. Done for all 
+!      beads, such that the centroid has the desired momentum.
 !
-      p_i(3,natoms-1,1)=0.d0
-      p_i(3,natoms,1)=0.d0
-      p_i(3,natoms-1,1)=-mom_fac*0.5d0
-      p_i(3,natoms,1)=-mom_fac*0.5d0
+      v_z=-sqrt(2.d0*coll_e_at/mass_mol)
+      do k=1,nbeads
+         p_com_z=sum(p_i(3,mol_first:natoms,k))
+         do i=mol_first,natoms
+            p_i(3,i,k)=p_i(3,i,k)+mass(i)*(v_z-p_com_z/mass_mol)
+         end do
+      end do
 
-
+      classified=.false.
       do istep = 1, nstep
          analyze=.false.
 !
 !     Write the trajectory frame every iwrite timesteps
 !
-        
-         if (mod(istep,iwrite) .eq. 0 .and. write_trajs) then
-            analyze=.true.
+         if (write_trajs) then
+            if (mod(istep,iwrite) .eq. 0) analyze=.true.
          end if
          round=0
          constrain=-1
@@ -1216,76 +1311,71 @@ else
                   & round,constrain,analyze,rank)
 !
 !     After each MD step, check if the trajectory was reactive or not! 
-!     If a descision can be made, abort it and finish the job
-!     Not reactive: z-position (COM) is above the inital position (molecule was 
+!     If a decision can be made, abort it and finish the job
+!     Not reactive: z-position (COM) is above the initial position (molecule was 
 !       reflected by the surface and moves upwards)
-!     Reactive: bond length is more than 1.3 times the initial value (molecule
-!       has dissociated) (other criteria, like low z momentum over more
-!       than xx steps could be applied as well?)
+!     Reactive: an interatomic distance in the molecule is more than BOND_CRIT
+!       times its initial value (molecule has dissociated), or (NEW_CRIT) 
+!       the molecule stays for t_crit close to the surface
+!
+!     Current z coordinate of the molecule's center of mass (first bead)
+!
+         z_com_act=0.d0
+         do i=mol_first,natoms
+            z_com_act=z_com_act+mass(i)*q_i(3,i,1)
+         end do
+         z_com_act=z_com_act/mass_mol
 !
 !     The nonreactive case:
 !
-         if ((q_i(3,natoms-1,1)+q_i(3,natoms,1))/2d0 .gt. z_com_init) then
+         if (z_com_act .gt. z_com_init) then
             write(*,'(a,i7,a,i7,a)') " Trajectory No. ",traj_act," was not reactive! (MD step:",istep,")"
             message(1)=0.d0
+            classified=.true.
             exit
          end if
-
-
 !
 !     The reactive case (molecule stays longer than t_crit above surface):
 !
          if (new_crit .eqv. .true.) then
-            num_steps_crit = int(t_crit / (dt*2.41888428E-2))
             z_crit = d_crit + q_i(3,num_metal_crit,1)
 
-            if ((q_i(3,natoms-1,1)+q_i(3,natoms,1))/2d0 .le. z_crit) then
+            if (z_com_act .le. z_crit) then
                num_steps = num_steps + 1
                if (num_steps .ge. num_steps_crit) then 
                   write(*,'(a,i7,a,i7,a)') " Trajectory No. ",traj_act," was reactive! (MD step:",istep,")"
                   message(1)=1.d0
+                  classified=.true.
                   exit
                end if
             else
                num_steps = 0
             end if
          else 
-
-
-
 !
-!     The reactive case: (bond length > 2x initial bond length)
+!     The reactive case: any interatomic distance in the molecule is longer 
+!      than BOND_CRIT times its initial value (minimum image convention, 
+!      applied in direct coordinates)
 !        
-            q_i1_frac=matmul(coord_inv,q_i(:,natoms-1,1)*bohr)
-            q_i2_frac=matmul(coord_inv,q_i(:,natoms,1)*bohr)
-
-            bond_ads_vec=q_i1_frac-q_i2_frac
-!
-!    Correct the x,y and z components
-!
-            do while (abs(bond_ads_vec(1)) .gt. 0.5d0)
-               bond_ads_vec(1)=bond_ads_vec(1)-sign(1.0d0,bond_ads_vec(1))
+            dissociated=.false.
+            do i=1,nat_mol-1
+               do j=i+1,nat_mol
+                  vec_act=q_i(:,mol_first+i-1,1)-q_i(:,mol_first+j-1,1)
+                  frac_act=matmul(coord_inv,vec_act*bohr)
+                  frac_act=frac_act-anint(frac_act)
+                  vec_act=matmul(coord_mat,frac_act)/bohr
+                  if (sqrt(dot_product(vec_act,vec_act)) .gt. bond_crit*dist_ref(i,j)) then
+                     dissociated=.true.
+                  end if
+               end do
             end do
-            do while (abs(bond_ads_vec(2)) .gt. 0.5d0)
-               bond_ads_vec(2)=bond_ads_vec(2)-sign(1.0d0,bond_ads_vec(2))
-            end do
-            do while (abs(bond_ads_vec(3)) .gt. 0.5d0)
-               bond_ads_vec(3)=bond_ads_vec(3)-sign(1.0d0,bond_ads_vec(3))
-            end do
-!
-!    Convert back to cartesian coordinates 
-!
-            bond_ads_vec=matmul(coord_mat,bond_ads_vec/bohr)
-!
-!    Calculate current bond length and compare to initial one 
-!
-            if (sqrt(dot_product(bond_ads_vec,bond_ads_vec)) .gt. (bond_crit*bond_len_init)) then
+            if (dissociated) then
                write(*,'(a,i7,a,i7,a)') " Trajectory No. ",traj_act," was reactive! (MD step:",istep,")"
                message(1)=1.d0
+               classified=.true.
                exit
             end if
          end if
-
       end do
       if (write_trajs) then
          close(28)
@@ -1294,29 +1384,41 @@ else
 !     If no reactivity could be measured at all (reaction not finished?)
 !     assign a message of 0.5 (average case)
 !
-      if (istep .eq. nstep+1) then
+      if (.not. classified) then
          write(*,'(a,i7,a)') " Trajectory No. ",traj_act," could not be classified!"
          message(1)=0.5d0
       end if
 !
-!     Send back the message with the result: does the molecule stick to the surface?
+!     Store the final positions of all beads in the message array
 !
       do i=1,nbeads
          do j=1,natoms
             do k=1,3
-               message((i-1)*natoms*3+(j-1)*3+k+1)=q_i(k,j,i)
+               message(n_head+(i-1)*natoms*3+(j-1)*3+k)=q_i(k,j,i)
             end do
          end do
       end do
-      call mpi_send(message, natoms*3*nbeads+1, MPI_DOUBLE_PRECISION, source,tag_mpi,MPI_COMM_WORLD,ierr)
+!
+!     Serial calculation: evaluate the result directly, else send it back to 
+!      the master process
+!
+      if (psize .eq. 1) then
+         call stick_result(traj_act,n_head,message,coord_inv,num_reactive, &
+            & num_nonreactive,num_unfinished)
+      else
+         call mpi_send(message,natoms*3*nbeads+n_head,MPI_DOUBLE_PRECISION,0,tag_mpi, &
+            & MPI_COMM_WORLD,ierr)
+      end if
    end do
 end if
 call mpi_barrier(mpi_comm_world,ierr)
 !
 !    If MACE is called externally, terminate the python ASE script
 !
-close(57)
-close(58)
+if (rank .eq. 0) then
+   close(57)
+   close(58)
+end if
 
 !
 !    calculate the needed time for dynamic steps
@@ -1339,12 +1441,12 @@ if (rank .eq. 0) then
    write(*,'(a,i7)') "  - Number of nonreactive trajectories: ",num_nonreactive
    write(*,'(a,i7)') "  - Number of not finished trajectories: ",num_unfinished
    write(*,*) 
-   if ((num_unfinished) .eq. num_traj) then
+   if (num_reactive+num_nonreactive .eq. 0) then
       write(*,*) "All trajectories are unfinished!"
       write(*,*) "No Sticking coefficient can be determined."
    else
-      write(*,'(a,f12.7)') "  The resulting sticking coefficient is: ",real(num_reactive)/&
-                & real(num_reactive+num_nonreactive)
+      write(*,'(a,f12.7)') "  The resulting sticking coefficient is: ",real(num_reactive,8)/&
+                & real(num_reactive+num_nonreactive,8)
    end if
    write(*,*) 
 
@@ -1356,7 +1458,4 @@ if (rank .eq. 0) then
 end if
 call mpi_barrier(mpi_comm_world,ierr)
 call mpi_finalize(ierr)
-
-
 end program stick_coeff
-

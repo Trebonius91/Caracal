@@ -319,6 +319,9 @@ logical::output_sparse  ! activates sparse output of several programs
 logical::use_calc_rate
 !   The the program stick_coeff.x has been called 
 logical::use_stick_coeff
+!   stick_coeff.x: number of atoms of the gas phase molecule (the last atoms),
+!    which are excluded from the thermostats
+integer::stick_nat_mol=2
 !   If the starting velocity shall be read in
 logical::read_vel
 real(kind=8),allocatable::vel_start(:,:)

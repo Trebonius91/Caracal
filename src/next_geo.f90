@@ -42,7 +42,6 @@ integer::num_atoms,input_unit,atom_number,status,i
 integer::readstat
 real(kind=8),dimension(3,num_atoms)::coord
 real(kind=8)::xr,yr,zr
-real(kind=8)::x_tmp,y_tmp,z_tmp
 character(len=80)::line,a80
 character(len=3)::atom
 real(kind=8),parameter::ang2bohr=0.52917720859d0
@@ -79,17 +78,8 @@ if (coord_vasp) then
          call fatal
       end if
 
-      if (vasp_direct) then
-         x_tmp=xr
-         y_tmp=yr
-         z_tmp=zr
-         xr=(x_tmp*vasp_a_vec(1)+y_tmp*vasp_b_vec(1)+z_tmp*vasp_c_vec(1))*vasp_scale
-         yr=(x_tmp*vasp_a_vec(2)+y_tmp*vasp_b_vec(2)+z_tmp*vasp_c_vec(2))*vasp_scale
-         zr=(x_tmp*vasp_a_vec(3)+y_tmp*vasp_b_vec(3)+z_tmp*vasp_c_vec(3))*vasp_scale
-      end if
-      coord(1,i)=xr
-      coord(2,i)=yr
-      coord(3,i)=zr
+      coord(:,i)=(/xr,yr,zr/)
+      call vasp_to_cart(coord(:,i))
    end do
 else
 

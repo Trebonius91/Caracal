@@ -75,7 +75,6 @@ integer::natoms_list(10) ! list of atom numbers in POSCAR headers
 real(kind=8)::s_q1_r  ! temporary variable for QMDFF damping range (RP-EVB)
 real(kind=8),allocatable::xyz_init(:,:)  ! geometry for pGFN-FF init
 real(kind=8)::xr,yr,zr
-real(kind=8)::x_tmp,y_tmp,z_tmp
 real(kind=8)::eval_cut
 logical::read_init_struc,mlip_exist
 character(len=2),allocatable::names_init(:)   ! element symbols for pGFN-FF init
@@ -1138,20 +1137,8 @@ if (pgfn_ff) then
                            call fatal
                         end if
 
-                        if (vasp_direct) then
-                           x_tmp=xr
-                           y_tmp=yr
-                           z_tmp=zr
-                           xr=(x_tmp*vasp_a_vec(1)+y_tmp*vasp_b_vec(1)+ &
-                                       & z_tmp*vasp_c_vec(1))*vasp_scale
-                           yr=(x_tmp*vasp_a_vec(2)+y_tmp*vasp_b_vec(2)+ &
-                                       & z_tmp*vasp_c_vec(2))*vasp_scale
-                           zr=(x_tmp*vasp_a_vec(3)+y_tmp*vasp_b_vec(3)+ &
-                                       & z_tmp*vasp_c_vec(3))*vasp_scale
-                        end if
-                        xyz_init(1,k)=xr
-                        xyz_init(2,k)=yr
-                        xyz_init(3,k)=zr
+                        xyz_init(:,k)=(/xr,yr,zr/)
+                        call vasp_to_cart(xyz_init(:,k))
                         names_init(k)=name(k)
                      end do
                      close(38)
