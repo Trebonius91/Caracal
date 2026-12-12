@@ -35,9 +35,11 @@
 !         and written to bond_potential.dat, or V(r) is read in from a
 !         file that was written by an earlier calculation
 !      2. V(r) is interpolated by a cubic spline
-!      3. the energy E of the state is determined by bisection such that
+!      3. all bound levels (nu,J) are written to ebk_levels.dat (ebk_levels)
+!      4. the energy E of the state is determined by bisection (ebk_energy)
+!         such that
 !         1/pi * int_{r1}^{r2} sqrt(2*mu*(E-V(r)-J(J+1)/(2*mu*r^2))) dr = nu+1/2
-!      4. the turning points and the maximum of the sampling weight
+!      5. the turning points and the maximum of the sampling weight
 !         (for ebk_sample) are determined
 !     Reference: A. J. Larkoski, D. G. Ellis, L. J. Curtis,
 !      Am. J. Phys. 74, 572 (2006), DOI: 10.1119/1.2192788
@@ -55,7 +57,7 @@ integer::mol_first  ! index of the first atom of the molecule
 real(kind=8)::com_scan(3)  ! center of mass of the molecule during the scan (bohr)
 real(kind=8)::r_in  ! the bond length in the input structure (bohr)
 integer::rank  ! the actual MPI rank
-integer::i,k,iter  ! loop indices
+integer::i,k  ! loop indices
 integer::ierr  ! MPI error flag
 integer::stat,readstat  ! status flags
 integer::read_err  ! error flag for reading the bond potential file (master process)
@@ -65,10 +67,9 @@ real(kind=8)::xyz_act(3,natoms)  ! the actual structure during the scan
 real(kind=8)::g_act(3,natoms)  ! gradient (not used)
 real(kind=8)::e_act  ! the actual energy
 real(kind=8)::r_val,v_val  ! bond length and energy read in from file
-real(kind=8)::v_act,e_low,e_high  ! effective potentials and energy borders
+real(kind=8)::v_act,e_high  ! effective potential and highest bound energy
 real(kind=8)::e_left,e_right  ! maxima of the eff. potential left/right of its minimum
 real(kind=8)::r_fine,v_fine  ! refined minimum of V(r) on the spline
-real(kind=8)::e_lo,e_hi,e_mid  ! borders and middle of the bisection interval
 real(kind=8)::n_act  ! the actual vibrational quantum number
 real(kind=8)::r_cent,r_half  ! center and half width of the turning point interval
 real(kind=8)::theta,dtheta  ! the angle variable and its increment
@@ -257,35 +258,21 @@ ebk_v=ebk_v-v_fine
 ebk_vmin=ebk_vmin+v_fine
 ebk_req=r_fine
 !
-!     Energy borders for the bisection: the lower one is the minimum of
-!      the effective potential, the upper one is the lowest of its maxima
-!      left and right of the minimum (dissociation limit or top of the
-!      centrifugal barrier within the scanned range)
+!     Calculate all bound vibrational-rotational levels and write them to 
+!      ebk_levels.dat (master process); done before the check of the chosen 
+!      state, such that the list is also available if it is not bound
 !
-imin=1
-e_low=ebk_veff(ebk_r(1))
-do i=2,ebk_npts
-   v_act=ebk_veff(ebk_r(i))
-   if (v_act .lt. e_low) then
-      e_low=v_act
-      imin=i
-   end if
-end do
-e_left=ebk_veff(ebk_r(1))
-do i=1,imin
-   e_left=max(e_left,ebk_veff(ebk_r(i)))
-end do
-e_right=ebk_veff(ebk_r(imin))
-do i=imin,ebk_npts
-   e_right=max(e_right,ebk_veff(ebk_r(i)))
-end do
-e_high=min(e_left,e_right)
-e_high=e_high-1.d-10*(e_high-e_low)
-call ebk_action(e_high,n_act,stat)
-if (stat .ne. 0 .or. n_act .lt. real(ebk_nu,kind=8)) then
+call ebk_levels(rank)
+!
+!     The energy of the chosen state (nu,J) by bisection, if it is bound 
+!      within the scanned range
+!
+call ebk_energy(ebk_nu,ebk_e,e_high,e_left,e_right,n_act,stat)
+if (stat .ne. 0) then
    if (rank .eq. 0) then
       write(*,'(a,i5,a,i5,a)') " The EBK state nu=",ebk_nu,", J=",ebk_j," is not bound within"
-      write(*,*) " the scanned bond length range!"
+      write(*,*) " the scanned bond length range! All bound states are listed in"
+      write(*,*) " the file ebk_levels.dat."
 !
 !     The highest bound energy is limited either by the repulsive wall at the 
 !      lower border of the range or by the potential at the upper border
@@ -299,28 +286,12 @@ if (stat .ne. 0 .or. n_act .lt. real(ebk_nu,kind=8)) then
          write(*,*) " range (or a centrifugal barrier). Either increase the upper border"
          write(*,*) " of EBK_RANGE or choose lower quantum numbers."
       end if
-      if (stat .eq. 0) then
+      if (stat .eq. 1) then
          write(*,'(a,f12.4)') "  Highest possible vibrational quantum number: ",n_act
       end if
    end if
    call fatal
 end if
-!
-!     Bisection: find E with n(E)=nu (n(E) increases monotonically)
-!
-e_lo=e_low
-e_hi=e_high
-do iter=1,200
-   e_mid=0.5d0*(e_lo+e_hi)
-   call ebk_action(e_mid,n_act,stat)
-   if (stat .ne. 0 .or. n_act .lt. real(ebk_nu,kind=8)) then
-      e_lo=e_mid
-   else
-      e_hi=e_mid
-   end if
-   if (e_hi-e_lo .lt. 1.d-13) exit
-end do
-ebk_e=0.5d0*(e_lo+e_hi)
 call ebk_action(ebk_e,n_act,stat)
 call ebk_turn(ebk_e,ebk_r1,ebk_r2,stat)
 !

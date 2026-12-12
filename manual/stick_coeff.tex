@@ -10,6 +10,7 @@
 \usepackage{xcolor}
 \usepackage{listings}
 \usepackage{tikz}
+\usepackage{graphicx}
 \usepackage[colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black,citecolor=blue!50!black]{hyperref}
 
 \definecolor{codebg}{rgb}{0.96,0.96,0.96}
@@ -73,9 +74,8 @@ program can be modified and extended.
 
 \section*{Note on line numbers}
 All file names refer to the directory \texttt{src/} of the CARACAL repository.
-Line numbers refer to the state of commit \texttt{ecf97cb} (branch
-\texttt{claude-dev}, ``EBK initial vibrational and rotational state of diatomic
-molecules''). After later modifications of the source code, the line numbers can
+Line numbers refer to the source files of the same commit as this version of
+the document (branch \texttt{claude-dev}). After later modifications of the source code, the line numbers can
 shift; the cited code segments can then be found by the quoted comments.
 
 %=============================================================================
@@ -289,7 +289,9 @@ With EBK, the bond potential of the molecule is calculated in the first run and
 written to \texttt{bond\_potential.dat}. For further runs with the same PES, surface
 and \kw{INIT\_HEIGHT} (e.g., other temperatures, collision energies or quantum
 numbers), the scan can be skipped by replacing \kw{ebk\_points 200} with
-\kw{ebk\_read bond\_potential.dat}.
+\kw{ebk\_read bond\_potential.dat}. The list of all bound levels in
+\texttt{ebk\_levels.dat} (Sec.~\ref{sec:levels}) helps to choose physically
+meaningful quantum numbers.
 
 \subsection{Output}
 
@@ -313,6 +315,11 @@ traj<n>.xyz & Trajectory of run $n$ (only with \kw{WRITE\_TRAJS}). \\
 bond\_potential.dat & Only with EBK (without \kw{EBK\_READ}): the bond potential
   $V(r)$; comment lines start with \texttt{\#}, data columns are the bond length
   (\AA) and the total potential energy of the system (eV). \\
+ebk\_levels.dat & Only with EBK: all bound levels (Sec.~\ref{sec:levels}): $J$,
+  $\nu$, energy above the minimum of $V(r)$ (eV and cm$^{-1}$), turning points
+  (\AA), type (\texttt{bound}/\texttt{quasi-bound}). \\
+ebk\_levels.gnu & Only with EBK: gnuplot script that plots the levels together with
+  $V(r)$ (picture \texttt{ebk\_levels.png}). \\
 \bottomrule
 \end{longtable}
 
@@ -488,7 +495,7 @@ used (Sec.~\ref{sec:sampling}).
 \label{sec:scan}
 $V(r)$ is the potential energy of the \emph{whole system} as a function of the
 bond length, with the molecule far above the surface. It is calculated with the
-used PES on the master process (\src{ebk\_init.f90}{169--219}):
+used PES on the master process (\src{ebk\_init.f90}{170--220}):
 \begin{itemize}
 \item the COM of the molecule is placed in the lateral center of the cell,
   $\ve R=\tfrac12(\ve a+\ve b)$, at the initial height $Z_\text{COM}$
@@ -501,22 +508,22 @@ used PES on the master process (\src{ebk\_init.f90}{169--219}):
   borders $r_\text{min}$, $r_\text{max}$ given by \kw{EBK\_RANGE} as absolute bond
   lengths in \AA; without \kw{EBK\_RANGE}, the default range is
   $[0.5\,r_\text{in},4\,r_\text{in}]$ with the bond length $r_\text{in}$ of the
-  \texttt{POSCAR} file (\src{ebk\_init.f90}{172--173}).
+  \texttt{POSCAR} file (\src{ebk\_init.f90}{173--174}).
 \end{itemize}
-The result is written to \texttt{bond\_potential.dat} (\src{ebk\_init.f90}{200--215})
+The result is written to \texttt{bond\_potential.dat} (\src{ebk\_init.f90}{201--216})
 and broadcast to all processes. Alternatively, it is read in from such a file
-(\kw{EBK\_READ}, \src{ebk\_init.f90}{87--167}; nonuniform grids are allowed, the
+(\kw{EBK\_READ}, \src{ebk\_init.f90}{88--168}; nonuniform grids are allowed, the
 bond lengths must increase strictly). It is assumed that the molecule does not
 interact with the surface at the initial height, i.e., that $V(r)$ does not depend
 on its orientation and lateral position there. Only energy differences are used.
 
 \paragraph{Shift and refinement of the minimum.}
 $V$ is shifted such that its lowest grid value is zero
-(\src{ebk\_init.f90}{224--235}); the minimum must not be at a border of the range
+(\src{ebk\_init.f90}{225--236}); the minimum must not be at a border of the range
 (error otherwise). After the spline interpolation (next section), the minimum is
 refined on the spline on 1001 points between the neighbors of the lowest grid
 point, and $V$ is shifted again such that the true minimum is zero
-(\src{ebk\_init.f90}{246--258}). A constant shift does not change the spline
+(\src{ebk\_init.f90}{247--259}). A constant shift does not change the spline
 coefficients $y''$. The position of the minimum is the equilibrium bond length
 $r_e$ (\texttt{ebk\_req}) that is printed.
 
@@ -569,22 +576,87 @@ $\theta_k=(k-\frac12)\pi/N_q$, converges quickly
 
 \subsection{Determination of the energy}
 \label{sec:bisection}
-The energy is found by bisection on the monotonic function $n(E)$
-(\src{ebk\_init.f90}{260--325}):
+The energy is found by bisection on the monotonic function $n(E)$ in the
+subroutine \texttt{ebk\_energy} (\texttt{ebk\_energy.f90}; arguments \texttt{nu},
+\texttt{e\_res}, \texttt{e\_high}, \texttt{e\_left}, \texttt{e\_right},
+\texttt{n\_high}, \texttt{stat}), for the vibrational quantum number \texttt{nu} and the
+rotational quantum number in the global variable \texttt{ebk\_j}. It is called for
+the chosen state in \src{ebk\_init.f90}{270} and for all levels in
+\texttt{ebk\_levels} (Sec.~\ref{sec:levels}):
 \begin{itemize}
 \item lower bound: $E_\text{low}=\min_k V_\text{eff}(r_k)$ ($n=-\frac12$);
 \item upper bound: the largest energy for which both turning points exist in the
   range, $E_\text{high}=\min(E_\text{left},E_\text{right})$, with the maxima of
   $V_\text{eff}$ left and right of its minimum (repulsive wall at $r_\text{min}$,
   dissociation limit at $r_\text{max}$ or top of the centrifugal barrier),
-  minus $10^{-10}(E_\text{high}-E_\text{low})$;
-\item if $n(E_\text{high})<\nu$, the state is not bound within the range; the
-  program stops and names the limiting border (l.~285--307);
-\item up to 200 bisection steps until $E_\text{hi}-E_\text{lo}<10^{-13}$\,hartree.
+  minus $10^{-10}(E_\text{high}-E_\text{low})$ (\src{ebk\_energy.f90}{68--86});
+\item if $n(E_\text{high})<\nu$, the state is not bound within the range
+  (\texttt{stat=1}, l.~90--100); for the chosen state, the program stops and names
+  the limiting border (\src{ebk\_init.f90}{271--294});
+\item up to 200 bisection steps until $E_\text{hi}-E_\text{lo}<10^{-13}$\,hartree
+  (\src{ebk\_energy.f90}{103--116}).
 \end{itemize}
 The resulting energy $E_{\nu J}$ (\texttt{ebk\_e}, relative to the minimum of
 $V$) contains vibration and rotation. For information, the rigid rotor estimate
 $J(J+1)/(2\mu r_e^2)$ is printed as well.
+
+\subsection{All bound levels}
+\label{sec:levels}
+Before the chosen state is determined, the subroutine \texttt{ebk\_levels}
+(\texttt{ebk\_levels.f90}, called in \src{ebk\_init.f90}{265}) calculates all
+vibrational-rotational levels that are bound within the scanned range (master
+process only). For a given $J$, all states with
+\begin{equation}
+  \nu\le\nu_\text{max}(J)=\left\lfloor n\bigl(E_\text{high}(J)\bigr)\right\rfloor
+\end{equation}
+are bound, with the highest bound energy $E_\text{high}(J)$ of
+Sec.~\ref{sec:bisection}. The loop runs over $J=0,1,2,\dots$ and ends at the first
+$J$ without any bound level, i.e., $n(E_\text{high}(J))<0$ (\src{ebk\_levels.f90}{99--130});
+for each level, the energy is determined with \texttt{ebk\_energy} and the
+turning points with \texttt{ebk\_turn}. The global \texttt{ebk\_j} is changed
+during the loop and restored afterwards. A level is classified as
+\begin{itemize}
+\item \emph{bound} if $E_{\nu J}\le V(r_\text{max})-V_\text{min}$ (the dissociation
+  limit of the scanned range, l.~78),
+\item \emph{quasi-bound} if $E_{\nu J}>V(r_\text{max})-V_\text{min}$: such a level is
+  only held by the centrifugal barrier of $V_\text{eff}$ and can dissociate by
+  tunneling (in classical MD, it stays bound).
+\end{itemize}
+$V(r_\text{max})-V_\text{min}$ equals the dissociation energy $D_e$ only if $V(r)$
+has reached its asymptotic value at $r_\text{max}$; the upper border of
+\kw{EBK\_RANGE} should be chosen large enough. If, for some $J$, the highest
+bound energy is limited by the repulsive wall at the lower border ($E_\text{left}<
+E_\text{right}$), a warning is printed: the lower border must then be decreased to
+obtain all levels.
+
+The levels are written to \texttt{ebk\_levels.dat} (l.~79--131), one line per level
+with $J$, $\nu$, the energy above the minimum of $V(r)$ in eV and cm$^{-1}$, the
+inner and outer turning points (\AA) and the type; blocks of different $J$ are
+separated by blank lines. A summary (dissociation limit, number of levels, highest
+$\nu$ for $J=0$, highest $J$ for $\nu=0$) is printed on standard output
+(l.~174--188). Further, the gnuplot script \texttt{ebk\_levels.gnu} is written
+(l.~136--172). It plots $V(r)$ from \texttt{bond\_potential.dat} (or the
+\kw{EBK\_READ} file), the effective potentials
+$V_\text{eff}(r)=V(r)+J(J+1)/(2\mu r^2)$ and the levels as horizontal lines
+between their classical turning points, for the rotational quantum numbers given in
+the variable \texttt{j\_values} at the top of the script (default \texttt{"0"}):
+\begin{lstlisting}[style=input,numbers=none]
+gnuplot ebk_levels.gnu                          # writes ebk_levels.png
+gnuplot -p -e 'interactive=1' ebk_levels.gnu    # plot window
+\end{lstlisting}
+Fig.~\ref{fig:levels} shows an example. Since each level of a given $J$ ends on the
+curve $V_\text{eff}$ of the same $J$, the plot directly shows which vibrational and
+rotational states are accessible without breaking the molecule.
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/ebk_levels_morse.png}
+\caption{Output of \texttt{ebk\_levels.gnu} with \texttt{j\_values = "0 10 20 30"}
+for the Morse test potential of H$_2$ (Sec.~\ref{sec:validation}; scan range 0.3 to
+8.0\,\AA): bond potential (black), effective potentials (dashed) and EBK levels
+(horizontal lines between the turning points).}
+\label{fig:levels}
+\end{figure}
 
 \subsection{Sampling of bond length and radial momentum}
 \label{sec:sampling}
@@ -608,7 +680,7 @@ and analogously at $r_2$. Therefore, $\theta$ is sampled exactly by rejection
 \item $p_r\to-p_r$ with probability $\frac12$ (l.~70).
 \end{enumerate}
 $w_\text{max}$ is the maximum of $w$ on the $N_q$ quadrature points, increased by
-5\,\% as a safety margin (\src{ebk\_init.f90}{327--349}). The acceptance rate is
+5\,\% as a safety margin (\src{ebk\_init.f90}{298--320}). The acceptance rate is
 $\int_0^\pi w\,\mathrm d\theta/(\pi w_\text{max})$, typically 50--90\,\%. The same
 integral gives the classical period that is printed,
 \begin{equation}
@@ -733,8 +805,11 @@ stick\_coeff.f90 & Main program: input, setup, MPI master/worker scheme,
 stick\_result.f90 & Evaluation of one finished trajectory on the master: statistics,
   lines of \texttt{traj\_results.dat} and \texttt{XDATCAR\_final}. \\
 ebk\_mod.f90 & Module with all global EBK settings and data. \\
-ebk\_init.f90 & Setup of the EBK state: scan or read-in of $V(r)$, spline, energy,
-  turning points, sampling maximum, printout. \\
+ebk\_init.f90 & Setup of the EBK state: scan or read-in of $V(r)$, spline, list of
+  levels, energy, turning points, sampling maximum, printout. \\
+ebk\_energy.f90 & Energy of a state $(\nu,J)$ by bisection, highest bound energy. \\
+ebk\_levels.f90 & All bound levels, files \texttt{ebk\_levels.dat} and
+  \texttt{ebk\_levels.gnu}. \\
 ebk\_spline.f90 & Natural cubic spline of $V(r)$. \\
 ebk\_veff.f90 & Function $V_\text{eff}(r)$. \\
 ebk\_turn.f90 & Classical turning points for an energy $E$. \\
@@ -743,12 +818,12 @@ ebk\_sample.f90 & Sampling of $r$ and $p_r$ for one trajectory. \\
 mdinit.f90 & Initial forces and (thermal) momenta of all atoms. \\
 verlet.f90 & One velocity Verlet step incl.\ thermostats. \\
 andersen.f90, nhc.f90 & Andersen and Nos\'e--Hoover chain thermostats. \\
-help.f90 & Keyword overview (\texttt{stick\_coeff.x -h}, l.~827--906). \\
+help.f90 & Keyword overview (\texttt{stick\_coeff.x -h}, l.~827--908). \\
 \bottomrule
 \end{longtable}
 New source files must be added to the object list \texttt{OBJS} in both
 \texttt{src/Makefile} and \texttt{Makefile} (modules before the files that use them,
-e.g., \texttt{ebk\_mod.o} in l.~78, the EBK routines in l.~117).
+e.g., \texttt{ebk\_mod.o} in l.~78, the EBK routines in l.~117--118).
 
 \subsection{Program flow of \texttt{stick\_coeff.f90}}
 
@@ -818,7 +893,7 @@ Index & Content \\
 \end{center}
 The master evaluates it with \texttt{stick\_result} (\src{stick\_result.f90}{58--100}).
 The EBK setup is done by all processes: the master calculates or reads $V(r)$ and
-broadcasts it (\src{ebk\_init.f90}{120}, 162--165, 218); all further EBK steps are
+broadcasts it (\src{ebk\_init.f90}{121}, 163--166, 219); all further EBK steps are
 deterministic and performed by each process. Each process has its own random
 number sequence (\texttt{random\_init\_local}, \texttt{andersen.f90}).
 
@@ -872,7 +947,7 @@ ebk\_nquad & Number of quadrature points $N_q=1000$ (parameter). \\
 chain (pattern: \kw{EBK\_POINTS}, l.~433--441; the keyword string must be uppercase
 with a trailing blank, compared via \texttt{keyword(1:n)} with $n$ larger than its
 length), validate it after the loop (l.~546--584), and document it in
-\src{help.f90}{865--884}. Global settings used in other files belong into a
+\src{help.f90}{865--886}. Global settings used in other files belong into a
 module (e.g., \texttt{ebk\_mod.f90}).
 
 \paragraph{Langer modification.} Replace $J(J+1)$ by $(J+\frac12)^2$ in
@@ -924,6 +999,7 @@ momenta in l.~1409--1418.
 
 %=============================================================================
 \section{Validation}
+\label{sec:validation}
 %=============================================================================
 
 The EBK routines were tested with a tabulated Morse potential with H$_2$-like
@@ -956,6 +1032,10 @@ between the predicted turning points (0.5436 and 1.1375\,\AA), the internal ener
 stayed constant, and the COM velocity orthogonal to the surface corresponded to
 \kw{COLL\_ENER}. The energies of $\nu=0$ and $\nu=15$ ($J=0$) agreed with the exact
 Morse values (0.26876524 vs.\ 0.26876532\,eV and 4.69103598 vs.\ 4.69103597\,eV).
+With a scan range of 0.3 to 8.0\,\AA\ (400 points), \texttt{ebk\_levels} found 378
+levels (37 quasi-bound), $\nu_\text{max}=16$ for $J=0$ (analytic Morse value:
+$\lfloor\sqrt{2\mu D_e}/a-\frac12\rfloor=16$), $J_\text{max}=32$ for $\nu=0$, and
+all $J=0$ energies agree with the exact Morse levels within $1.3\cdot10^{-7}$\,eV.
 
 %=============================================================================
 \section{Limitations}

@@ -874,6 +874,8 @@ if (trim(progname) .eq. "stick_coeff") then
    write(*,*) "       method for the vibrational (nu) and rotational (J) quantum"
    write(*,*) "       numbers (only for one RPMD bead). The bond potential V(r)"
    write(*,*) "       is calculated with the PES and written to bond_potential.dat."
+   write(*,*) "       All bound levels (nu,J) are written to ebk_levels.dat, a"
+   write(*,*) "       gnuplot script to plot them with V(r) to ebk_levels.gnu."
    write(*,*) "       (default: input structure and thermal momenta)"
    write(*,*) "    - EBK_RANGE [r_min] [r_max]: Bond length range of the V(r)"
    write(*,*) "       scan, absolute values in Angstrom. (default without"

@@ -115,6 +115,7 @@ OBJS = general.o evb_mod.o qmdff.o lm_module.o debug.o h2co_mod.o \
        fatal.o getxyz.o gmres.o gradient.o gradnum.o hessevb.o \
        vasp_cell_scale.o vasp_to_cart.o stick_result.o \
        ebk_spline.o ebk_veff.o ebk_turn.o ebk_action.o ebk_init.o ebk_sample.o \
+       ebk_energy.o ebk_levels.o \
        hessqmdff.o prog_initial.o init_int.o xyz_2int.o grad2int.o \
        int2grad.o hess2int.o diagonalize.o dist.o ang.o oop.o \
        dihed.o optimize_3evb.o energy_1g.o mat_diag.o dmatinv.o \
