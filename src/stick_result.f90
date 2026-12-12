@@ -41,6 +41,7 @@ subroutine stick_result(traj_act,n_head,message,coord_inv,num_reactive, &
 use general
 use evb_mod
 use pbc_mod
+use ebk_mod
 implicit none
 integer::traj_act  ! number of the evaluated trajectory
 integer::n_head  ! number of header entries in the message (result + initial state)
@@ -64,7 +65,14 @@ else
    res_name="unfinished"
    num_unfinished=num_unfinished+1
 end if
-write(58,'(i9,2x,a14,2f12.5,3f11.4)') traj_act,res_name,message(2:n_head)
+!
+!     For the EBK initial state, also write the bond length and radial momentum
+!
+if (use_ebk) then
+   write(58,'(i9,2x,a14,2f12.5,3f11.4,f12.6,f12.6)') traj_act,res_name,message(2:8)
+else
+   write(58,'(i9,2x,a14,2f12.5,3f11.4)') traj_act,res_name,message(2:6)
+end if
 !
 !     Write the header of the XDATCAR_final file for the first structure
 !

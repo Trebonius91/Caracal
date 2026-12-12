@@ -344,3 +344,173 @@ ENTRY 6: compliance with CLAUDE.md, changelog
     the restructuring of task 6 (the restructuring does not change the
     algorithm, but a test run by the user is recommended). The pre-existing
     keywords NEW_CRIT and Z_ATOM are still not documented in help.f90.
+
+--------------------------------------------------------------------------------
+ENTRY 7: EBK initial vibrational/rotational state of the diatomic molecule
+--------------------------------------------------------------------------------
+1. Date/time: 2026-12-12 01:19:53
+2. Git: based on 24d51d9 ("[Claude] stick_coeff.x: serial mode, random
+   molecule placement, POSCAR scaling, thermostat fixes"), branch claude-dev;
+   committed as "[Claude] stick_coeff.x: EBK initial vibrational and
+   rotational state of diatomic molecules" (hash: see commit)
+3. User request (preceded by the request for an outline: "I now want to
+   implement the initialization of vibration and rotation of the molecule
+   (assuming that it is a diatomic), by the Einstein-Brillouin-Keler (EBK)
+   method, as described in
+   https://nqcd.github.io/NQCDynamics.jl/stable/initialconditions/ebk/ and in
+   the paper (DOI: 10.1119/1.2192788). Please outline a possible way to
+   implement this in stick_coeff.f90."):
+   "Yes, please implement steps 1 and 2, also with the extra files suggested.
+   Add them to the git repo if possible. I assume it is best to not
+   thermostat the molecule it all? So if possible, exclude it from the
+   nose-hoover thermostatting. Since the thermostat is used also in other
+   programs (dynamic.f90, calc_rate.f90 etc) it would be good to make the
+   inclusion flexible such that it does not affect the performance/
+   correctness of the other programs.  I assume with this, the thermal COM
+   motion of the molecule is not present anymore? if it results from the EBK
+   initialization, it should be kept as is.
+   Do the implementation first only for one RPMD bead, and give a
+   notice/error message if more than one bead is used.
+   Add the molecule section keywords as suggested, maybe with an additional
+   optional keyword for the number of points where the energy is calculated
+   along the elongated bond length.
+   Further, print the energy profile V(r) to a an output file, named, e.g.,
+   "bond_potential.dat", with a comment line in the file explaining its
+   content and usage. This file could then be reloaded for calculations with
+   the same MLIP, e.g., for other temperatures or impact energies, such that
+   the initial energy scan can be skipped then."
+4. Summary: New optional EBK initialization of the diatomic gas phase
+   molecule in stick_coeff.x (molecule section keywords EBK, EBK_RANGE,
+   EBK_POINTS, EBK_READ). The bond potential V(r) is scanned with the used
+   PES (or read in from file), written to bond_potential.dat, interpolated
+   by a cubic spline; the energy of the state (nu,J) is found by bisection
+   of the EBK quantization condition; for each trajectory, the bond length
+   and radial momentum are sampled from the classical (time-weighted)
+   distribution, the rotation (|L|=sqrt(J(J+1))) is added perpendicular to
+   the bond, the orientation is random. Only one RPMD bead and NATOMS 2 are
+   allowed (error otherwise). Thermostat: no change was necessary, see 8.
+5. Files: created: src/ebk_mod.f90, src/ebk_spline.f90, src/ebk_veff.f90,
+   src/ebk_turn.f90, src/ebk_action.f90, src/ebk_init.f90,
+   src/ebk_sample.f90; modified: src/stick_coeff.f90, src/stick_result.f90,
+   src/help.f90, src/Makefile, Makefile, changelog_ai.txt
+6. Lines (final state): ebk_mod.f90: 1-89; ebk_spline.f90: 1-74;
+   ebk_veff.f90: 1-72; ebk_turn.f90: 1-121; ebk_action.f90: 1-73;
+   ebk_init.f90: 1-372; ebk_sample.f90: 1-73;
+   stick_coeff.f90: 45, 158-163, 169-170, 353-359, 404-451, 546-584,
+   1052-1057, 1171-1193, 1244-1252, 1351-1365, 1370, 1384-1385, 1398-1419;
+   stick_result.f90: 44, 68-75; help.f90: 872-883;
+   src/Makefile and Makefile: 78, 117
+7. Units: module ebk_mod (new); subroutines ebk_spline, ebk_turn,
+   ebk_action, ebk_init, ebk_sample (new); function ebk_veff (new);
+   program stick_coeff; subroutines stick_result, help
+8. Modifications:
+   - ebk_mod.f90: global settings/data of the EBK initialization (flags,
+     quantum numbers, scan grid, spline data, reduced mass, energy, turning
+     points, sampling weight maximum, period, quadrature points ebk_nquad).
+   - ebk_spline.f90: natural cubic spline (Numerical Recipes) of V(r); the
+     existing build_spline/interp_spline are bound to the RP-EVB path and
+     were not reused.
+   - ebk_veff.f90: spline value of V(r) plus J(J+1)/(2 mu r^2) (bisection
+     search of the grid interval, nonuniform grids from file allowed).
+   - ebk_turn.f90: inner/outer turning points by bisection left/right of the
+     minimum of the effective potential, with status codes.
+   - ebk_action.f90: n(E)=1/pi*int p_r dr - 1/2 with the substitution
+     r=(r1+r2)/2-(r2-r1)/2*cos(theta) and the midpoint rule (smooth
+     integrand at the turning points).
+   - ebk_init.f90: (A) EBK_READ: reads V(r) (Angstrom, eV; '#' comment lines)
+     on the master process, errors are broadcast such that all MPI processes
+     stop; (B) else: scan of V(r) on the master process with the PES
+     (molecule COM in the lateral cell center at the initial height, bond
+     along x, all other atoms at their input positions), written to
+     bond_potential.dat (with comment header explaining content and reuse),
+     broadcast; minimum must be inside the range (else error); V(r) is
+     shifted to the minimum refined on the spline; bisection of n(E)=nu
+     between the minimum of the effective potential and the lowest of its
+     maxima left/right of the minimum (error message names the limiting
+     border); turning points, maximum of the sampling weight (+5 %) and
+     classical period; information printout.
+   - ebk_sample.f90: rejection sampling of theta with the weight
+     sin(theta)/p_r (finite at the turning points), random sign of p_r.
+   - stick_coeff.f90: use ebk_mod; new variables (mol_act, r_bond, p_r,
+     l_rot, p_body, com_scan); n_head 6 -> 8 (message header with initial
+     bond length and radial momentum); defaults and keywords EBK [nu] [J],
+     EBK_RANGE [r_min] [r_max] (Angstrom), EBK_POINTS [n] (default 200),
+     EBK_READ [file] in the molecule section; checks (NATOMS 2, RPMD_BEADS 1,
+     nonnegative quantum numbers, at least 10 points, EBK_READ/EBK_RANGE
+     only with EBK); printout of the initial state type; call of ebk_init
+     after z_com_init, radius of the molecule r_mol and reference bond
+     length for BOND_CRIT set to the outer turning point; per trajectory:
+     the molecule is built in its body frame (bond along z, COM in the
+     origin) from the sampled bond length and rotated with the existing
+     random Euler angles (the angle gamma randomizes the rotation axis
+     around the bond); after mdinit, the momenta of the molecule are set to
+     -p_r/+p_r along the bond and +L/r/-L/r perpendicular to it (rotated
+     with the same matrix), i.e., zero COM momentum; the existing COLL_ENER
+     code then adds the COM velocity towards the surface. Without EBK, the
+     behavior is unchanged (input geometry, thermal momenta). Header of
+     traj_results.dat explains the new columns for EBK.
+   - stick_result.f90: use ebk_mod; with EBK, the initial bond length
+     (Angstrom) and radial momentum (a.u.) are written as two additional
+     columns to traj_results.dat.
+   - help.f90: documentation of the four new keywords.
+   - Makefile, src/Makefile: new object files (ebk_mod.o in the first line
+     of OBJS, since it is a module).
+   - Thermostat: no change necessary. The molecule (the last stick_nat_mol
+     atoms) is already excluded from the Andersen thermostat (verlet.f90),
+     the Nose-Hoover chain (nhc.f90, kinetic energy and scaling) and the
+     NHC degrees of freedom (mdinit.f90); this is guarded by
+     use_stick_coeff, other programs are not affected. With EBK, the thermal
+     momenta of the molecule from mdinit are replaced completely, so the
+     molecule has no thermal (lateral) COM motion anymore; only its EBK
+     internal motion and the COLL_ENER motion orthogonal to the surface.
+9. Assumptions: classical EBK quantization of the radial motion of a
+   diatomic (hbar=1, atomic units), effective potential
+   V(r)+J(J+1)/(2 mu r^2) (no Langer modification), rotational angular
+   momentum sqrt(J(J+1)) perpendicular to the bond, bond length distributed
+   according to the classical time spent at r (P(r) ~ 1/p_r(r)), uniform
+   random orientation (as before). V(r) is calculated once with the
+   molecule at its initial height (parallel orientation, lateral cell
+   center) and assumed to be independent of orientation and lateral
+   position there (molecule in the gas phase). Only energy differences of
+   V(r) are used.
+10. Side effects: traj_results.dat has two more columns with EBK (unchanged
+    without EBK). The message header has two more entries (n_head=8) in
+    all cases. With EBK, the BOND_CRIT reference length is the outer
+    turning point instead of the input bond length. The scan (EBK_POINTS
+    gradient calls) is done once by the master process before the
+    trajectories start. bond_potential.dat is overwritten in each run with
+    EBK and without EBK_READ.
+11. Testing: all new/modified files compiled with mpifort (flags of the
+    Makefile, only the pre-existing MPI argument type warnings); library
+    rebuilt and stick_coeff.x linked to a scratch directory (not installed).
+    (a) Standalone test of the numerical routines with a tabulated H2-like
+    Morse potential: EBK energies for nu=0..10 (J=0) agree with the exact
+    Morse levels (rel. error <= 1.4E-7); classical period equals the
+    analytic one (3.92289455E+02 vs 3.92289457E+02 a.u.); 2E6 samples:
+    <r>, <p_r>=0 and <E> agree with the quadrature values within the
+    statistical error. (b) stick_coeff.x with an external Morse H2 PES and
+    4 Au atoms (no interaction) as surface, nu=2, J=5, NVE, 6 trajectories:
+    angular momentum of the molecule 5.4767-5.4774 (sqrt(30)=5.4772), bond
+    length oscillates between the predicted turning points (0.5436/1.1375
+    Angstrom), internal energy constant (1.46 eV), COM velocity orthogonal
+    to the surface as given by COLL_ENER, lateral COM velocity ~1E-5
+    Angstrom/fs; energies above the minimum for nu=0 and nu=15 (J=0) agree
+    with the exact Morse values (0.26876524 vs 0.26876532 eV, 4.69103598
+    vs 4.69103597 eV); minimum position 0.741439 vs 0.741430 Angstrom.
+    (c) EBK_READ of the written bond_potential.dat gives identical results.
+    (d) Serial and MPI runs (mpirun -np 2, scan and read mode) give
+    identical EBK states; error cases (RPMD_BEADS 4, unbound state, minimum
+    at range border, EBK_RANGE without EBK, missing file with -np 3)
+    terminate all processes with the respective message. (e) Run without
+    EBK: unchanged behavior and output format. (f) Help output checked.
+12. Limitations: only for one RPMD bead and diatomic molecules. Not tested
+    with a real surface PES (MLIP/VASP) and with NVT. Pre-existing behavior
+    found during testing: verlet.f90 calls transrot in every step, which
+    removes the total translation and rotation of the whole system; for a
+    periodic slab this slightly changes the motion of the molecule (order
+    m_mol/M_slab), and for very small "surfaces" (e.g., one atom) it
+    strongly modifies the molecule rotation; not changed in this task.
+    Test with a non-periodic external test PES: atoms wrapped across the
+    cell boundary break that test PES (artifact of the test, not of the
+    code). The LaTeX manual is not present in this repository (only
+    manual/figures), so the keywords are only documented in help.f90.

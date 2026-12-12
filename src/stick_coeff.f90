@@ -42,6 +42,7 @@ use general
 use evb_mod
 use omp_lib
 use pbc_mod
+use ebk_mod
 
 implicit none
 !
@@ -154,12 +155,19 @@ real(kind=8)::com_act(3)  ! actual initial center of mass of the molecule (bohr)
 real(kind=8)::pos_act(3),frac_act(3),vec_act(3)  ! actual position/direct coord./vector
 real(kind=8)::v_z,p_com_z  ! COM velocity/momentum of the molecule orthogonal to surface
 real(kind=8)::z_com_act  ! actual z coordinate of the molecule's center of mass
+real(kind=8),allocatable::mol_act(:,:)  ! molecule geometry before rotation, COM in the origin
+!   For the EBK initial state of a diatomic molecule
+real(kind=8)::r_bond,p_r  ! sampled bond length (bohr) and radial momentum
+real(kind=8)::l_rot  ! the rotational angular momentum sqrt(J(J+1)) (hbar=1)
+real(kind=8)::p_body(3,2)  ! momenta of the two atoms in the body frame
+real(kind=8)::com_scan(3)  ! center of mass of the molecule during the bond potential scan
 real(kind=8),parameter::pi_val=3.14159265358979323846d0  ! the pi
 logical::classified  ! if the actual trajectory could be classified
 logical::dissociated  ! if the molecule has dissociated (bond length criterion)
 character(len=80)::sys_com  ! name of the trajectory file
 !   Header of the MPI result message: result + initial COM x,y + 3 Euler angles
-integer,parameter::n_head=6
+!    + initial bond length and radial momentum (EBK)
+integer,parameter::n_head=8
 
 
 !
@@ -342,6 +350,13 @@ end do
 nat_mol=2
 init_height=-1.d0
 mol_section=.false.
+use_ebk=.false.
+ebk_nu=0
+ebk_j=0
+ebk_npts=200
+ebk_rmin=-1.d0
+ebk_rmax=-1.d0
+ebk_read=.false.
 do i = 1, nkey_lines
    next = 1
    record = keyline(i)
@@ -386,6 +401,54 @@ do i = 1, nkey_lines
                end if
                call fatal
             end if
+!    EBK initial vibrational and rotational state of a diatomic molecule
+         else if (keyword(1:11) .eq. 'EBK ') then
+            read(record,*,iostat=readstat) names,ebk_nu,ebk_j
+            if (readstat .ne. 0) then
+               if (rank .eq. 0) then
+                  write(*,*) "Correct format: EBK [vib. quantum number] [rot. quantum number]"
+               end if
+               call fatal
+            end if
+            use_ebk=.true.
+!    Bond length range for the EBK bond potential scan, in Angstrom
+         else if (keyword(1:11) .eq. 'EBK_RANGE ') then
+            read(record,*,iostat=readstat) names,ebk_rmin,ebk_rmax
+            if (readstat .ne. 0) then
+               if (rank .eq. 0) then
+                  write(*,*) "Correct format: EBK_RANGE [lower bond length] [upper bond length]"
+                  write(*,*) " (both in Angstrom)"
+               end if
+               call fatal
+            end if
+            if (ebk_rmin .le. 0.d0 .or. ebk_rmax .le. ebk_rmin) then
+               if (rank .eq. 0) then
+                  write(*,*) "For EBK_RANGE, both bond lengths must be positive, and the"
+                  write(*,*) " second must be larger than the first!"
+               end if
+               call fatal
+            end if
+            ebk_rmin=ebk_rmin/bohr
+            ebk_rmax=ebk_rmax/bohr
+!    Number of points for the EBK bond potential scan
+         else if (keyword(1:12) .eq. 'EBK_POINTS ') then
+            read(record,*,iostat=readstat) names,ebk_npts
+            if (readstat .ne. 0) then
+               if (rank .eq. 0) then
+                  write(*,*) "Correct format: EBK_POINTS [number of bond lengths]"
+               end if
+               call fatal
+            end if
+!    Read in the EBK bond potential from file (written by an earlier calculation)
+         else if (keyword(1:11) .eq. 'EBK_READ ') then
+            read(record,*,iostat=readstat) names,ebk_file
+            if (readstat .ne. 0) then
+               if (rank .eq. 0) then
+                  write(*,*) "Correct format: EBK_READ [file with bond potential]"
+               end if
+               call fatal
+            end if
+            ebk_read=.true.
          else if (len_trim(keyword) .gt. 0) then
             if (rank .eq. 0) then
                write(*,*) "Unknown keyword in the molecule section: ",trim(keyword)
@@ -476,6 +539,45 @@ if (nat_mol .lt. 1 .or. nat_mol .ge. natoms) then
    if (rank .eq. 0) then
       write(*,*) "The number of atoms in the molecule (NATOMS keyword, molecule section)"
       write(*,*) " must be at least one and smaller than the total number of atoms!"
+   end if
+   call fatal
+end if
+!
+!     The EBK initial state is only possible for diatomic molecules and
+!      currently only for classical dynamics (one RPMD bead)
+!
+if (use_ebk) then
+   if (nat_mol .ne. 2) then
+      if (rank .eq. 0) then
+         write(*,*) "The EBK initial state (EBK keyword, molecule section) can only be"
+         write(*,*) " used for diatomic molecules (NATOMS 2)!"
+      end if
+      call fatal
+   end if
+   if (nbeads .gt. 1) then
+      if (rank .eq. 0) then
+         write(*,*) "The EBK initial state (EBK keyword, molecule section) is currently"
+         write(*,*) " only implemented for classical dynamics! Please set RPMD_BEADS to 1."
+      end if
+      call fatal
+   end if
+   if (ebk_nu .lt. 0 .or. ebk_j .lt. 0) then
+      if (rank .eq. 0) then
+         write(*,*) "The quantum numbers of the EBK keyword must not be negative!"
+      end if
+      call fatal
+   end if
+   if (ebk_npts .lt. 10) then
+      if (rank .eq. 0) then
+         write(*,*) "At least 10 bond lengths are needed for the bond potential scan"
+         write(*,*) " (EBK_POINTS keyword, molecule section)!"
+      end if
+      call fatal
+   end if
+else if (ebk_read .or. ebk_rmin .gt. 0.d0) then
+   if (rank .eq. 0) then
+      write(*,*) "The keywords EBK_READ and EBK_RANGE are only used together with the"
+      write(*,*) " EBK keyword (molecule section)!"
    end if
    call fatal
 end if
@@ -947,6 +1049,12 @@ if (rank .eq. 0) then
    write(*,'(a,f12.5)') "  - Initial height of the molecule above the surface (Angstrom): ", &
               & init_height
    write(*,*) " - Random lateral positions (whole unit cell) and orientations"
+   if (use_ebk) then
+      write(*,'(a,i5,a,i5,a)') "  - EBK initial state of the diatomic molecule (nu=",ebk_nu, &
+         & ", J=",ebk_j,")"
+   else
+      write(*,*) " - Initial internal state of the molecule: input structure, thermal momenta"
+   end if
    if (new_crit) then
       write(*,'(a,i6)') "  - Reactivity criterion: residence time close to surface, ref. atom ", &
                  & num_metal_crit
@@ -1060,6 +1168,29 @@ end do
 !
 z_surf_top=maxval(q_i(3,1:mol_first-1,1))
 z_com_init=z_surf_top+init_height/bohr
+allocate(mol_act(3,nat_mol))
+!
+!    EBK initial state of the diatomic molecule: calculate (or read in) the
+!    bond potential, with the center of mass of the molecule in the middle
+!    of the unit cell (lateral) at the initial height, and quantize the
+!    vibrational and rotational state
+!    The molecule can be stretched up to the outer turning point, which is
+!    used as radius of the molecule and as reference bond length for the
+!    BOND_CRIT reactivity criterion (an intact molecule never exceeds it in
+!    the gas phase)
+!
+if (use_ebk) then
+   com_scan=0.5d0*(coord_mat(:,1)+coord_mat(:,2))/bohr
+   com_scan(3)=z_com_init
+   call ebk_init(q_i(:,:,1),mol_first,com_scan,dist_ref(1,2),rank)
+   r_mol=max(mass(mol_first),mass(mol_first+1))/mass_mol*ebk_r2
+   dist_ref(1,2)=ebk_r2
+   dist_ref(2,1)=ebk_r2
+   if (rank .eq. 0) then
+      write(*,'(a,f12.6,a)') "  - Reference bond length for BOND_CRIT (outer turning point): ", &
+         & ebk_r2*bohr," Angstrom"
+   end if
+end if
 !
 !    The molecule must fit into the unit cell for all orientations 
 !
@@ -1110,8 +1241,15 @@ if (rank .eq. 0) then
    open(unit=58,file="traj_results.dat",status="replace")
    write(58,'(a)') "# This file contains the final status of all sticking coefficient trajectories!"
    write(58,'(a)') "# Columns: trajectory, result, initial center of mass x and y (Angstrom),"
-   write(58,'(a)') "#  Euler angles alpha, beta, gamma (degrees, z-y-z convention, rotation"
-   write(58,'(a)') "#  relative to the molecule orientation in the input structure)"
+   if (use_ebk) then
+      write(58,'(a)') "#  Euler angles alpha, beta, gamma (degrees, z-y-z convention, rotation"
+      write(58,'(a)') "#  of the molecule with its bond along the z axis; beta and alpha are the"
+      write(58,'(a)') "#  polar and azimuthal angles of the bond), EBK initial bond length "
+      write(58,'(a)') "#  (Angstrom) and radial momentum (atomic units)"
+   else
+      write(58,'(a)') "#  Euler angles alpha, beta, gamma (degrees, z-y-z convention, rotation"
+      write(58,'(a)') "#  relative to the molecule orientation in the input structure)"
+   end if
    xdat_first=.true.
 end if
 
@@ -1210,11 +1348,26 @@ else
       com_act=(rnd(4)*coord_mat(:,1)+rnd(5)*coord_mat(:,2))/bohr
       com_act(3)=z_com_init
 !
+!     EBK initial state: sample the bond length and radial momentum and
+!      build the molecule in its body frame (bond along the z axis, center
+!      of mass in the origin); else, use the input geometry of the molecule
+!
+      if (use_ebk) then
+         call ebk_sample(r_bond,p_r)
+         mol_act=0.d0
+         mol_act(3,1)=-mass(mol_first+1)/mass_mol*r_bond
+         mol_act(3,2)=mass(mol_first)/mass_mol*r_bond
+      else
+         r_bond=0.d0
+         p_r=0.d0
+         mol_act=mol_ref
+      end if
+!
 !     Rotate the molecule around its center of mass and move it to its 
 !      new position; atoms outside the cell are moved back along a and b
 !
       do i=1,nat_mol
-         pos_act=com_act+matmul(rot,mol_ref(:,i))
+         pos_act=com_act+matmul(rot,mol_act(:,i))
          frac_act=matmul(coord_inv,pos_act*bohr)
          frac_act(1:2)=frac_act(1:2)-floor(frac_act(1:2))
          pos_act=matmul(coord_mat,frac_act)/bohr
@@ -1228,6 +1381,8 @@ else
 !
       message(2:3)=com_act(1:2)*bohr
       message(4:6)=eul*180.d0/pi_val
+      message(7)=r_bond*bohr
+      message(8)=p_r
 !
 !     File name for trajectory file of each trajectory (only if write_trajs is activated!)
 !
@@ -1239,6 +1394,28 @@ else
 !     Initialize momenta of atoms
 !
       call mdinit(derivs,xi_ideal,dxi_act,bias_mode,rank)
+!
+!     EBK initial state: replace the thermal momenta of the molecule by
+!      its quantized vibrational and rotational motion (atomic units, hbar=1)
+!     In the body frame (bond along z, atom 1 at negative z), the radial
+!      motion gives the momenta -p_r and +p_r along z, and the rotation with
+!      angular momentum L=sqrt(J(J+1)) around the body x axis gives the
+!      momenta +L/r and -L/r along y (total angular momentum: L along x)
+!     The random Euler angle gamma rotates around the bond axis, such that
+!      the direction of the rotation axis is random as well
+!     The center of mass momentum of the molecule is zero here; its
+!      component orthogonal to the surface is set below (COLL_ENER)
+!
+      if (use_ebk) then
+         l_rot=sqrt(real(ebk_j*(ebk_j+1),kind=8))
+         p_body(:,1)=(/0.d0,l_rot/r_bond,-p_r/)
+         p_body(:,2)=(/0.d0,-l_rot/r_bond,p_r/)
+         do i=1,2
+            do k=1,nbeads
+               p_i(:,mol_first+i-1,k)=matmul(rot,p_body(:,i))
+            end do
+         end do
+      end if
 !
 !     Ensure that all initial momenta of the two last atoms of the structure 
 !     (the gas phase molecule) are directed to the surface:
