@@ -169,6 +169,7 @@ character(len=80)::sys_com  ! name of the trajectory file
 integer::samp_rank  ! loop index over the worker ranks
 character(len=80)::samp_file  ! name of the temporary XDATCAR file of a worker
 character(len=250)::samp_line  ! one line of a temporary XDATCAR file
+character(len=120)::xdat_comment  ! comment line of an XDATCAR frame
 logical::samp_exist  ! if a temporary XDATCAR file exists
 !   Header of the MPI result message: result + initial COM x,y + 3 Euler angles
 !    + initial bond length and radial momentum (EBK)
@@ -1270,30 +1271,19 @@ if (rank .eq. 0) then
       write(58,'(a)') "#  Euler angles alpha, beta, gamma (degrees, z-y-z convention, rotation"
       write(58,'(a)') "#  relative to the molecule orientation in the input structure)"
    end if
-   xdat_first=.true.
 end if
 !
 !    PRINT_SAMP: open the file for the sampled structures (unit 59)
 !    One process: XDATCAR_samp is written directly by it
-!    More processes: the master writes the header of XDATCAR_samp, each worker
-!     writes its frames into its own temporary file XDATCAR_samp_tmp<rank>;
-!     these files are appended to XDATCAR_samp after all trajectories
+!    More processes: each worker writes its frames into its own temporary file
+!     XDATCAR_samp_tmp<rank>; these files are appended to XDATCAR_samp by the
+!     master after all trajectories (each frame has its own full header)
 !    The verlet routine shall not write umbrella sampling frames (samp_umbrella)
 !
 samp_umbrella=.false.
 if (print_samp) then
    if (rank .eq. 0) then
       open(unit=59,file="XDATCAR_samp",status="replace")
-      write(59,'(a)') "Sampled sticking coefficient structures, from stick_coeff.x"
-      write(59,*) vasp_scale
-      write(59,*) vasp_a_vec
-      write(59,*) vasp_b_vec
-      write(59,*) vasp_c_vec
-      do i=1,nelems_vasp
-         write(59,'(a,a)',advance="no") " ",trim(vasp_names(i))
-      end do
-      write(59,*)
-      write(59,*) vasp_numbers(1:nelems_vasp)
    else
       write(samp_file,'(a,i0)') "XDATCAR_samp_tmp",rank
       open(unit=59,file=samp_file,status="replace")
@@ -1535,11 +1525,13 @@ else
                   & round,constrain,analyze,rank)
 !
 !     PRINT_SAMP: write the actual structure (first bead) every TDUMP fs as
-!      a frame of XDATCAR_samp (direct coordinates)
+!      a frame of XDATCAR_samp (full header, direct coordinates)
 !
          if (print_samp) then
             if (mod(istep,print_samp_freq) .eq. 0) then
-               write(59,'(a,i9,a,i9)') "Direct trajectory ",traj_act," step ",istep
+               write(xdat_comment,'(a,i9,a,i9,a)') "trajectory ",traj_act,", step ",istep, &
+                  & ", written by Caracal (stick_coeff.x)"
+               call xdatcar_head(59,xdat_comment,istep)
                do i=1,natoms
                   frac_act=matmul(coord_inv,q_i(:,i,1)*bohr)
                   write(59,*) frac_act(:)

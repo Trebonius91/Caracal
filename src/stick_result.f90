@@ -51,6 +51,7 @@ integer::num_reactive,num_nonreactive,num_unfinished  ! the statistics
 integer::i  ! loop index
 real(kind=8)::pos(3),frac(3)  ! Cartesian and direct position of an atom
 character(len=14)::res_name  ! the result of the trajectory
+character(len=120)::xdat_comment  ! comment line of the XDATCAR frame
 
 !
 !     The result: 1: reactive, 0: not reactive, 0.5: unclassified
@@ -74,22 +75,12 @@ else
    write(58,'(i9,2x,a14,2f12.5,3f11.4)') traj_act,res_name,message(2:6)
 end if
 !
-!     Write the header of the XDATCAR_final file for the first structure
+!     Write the full header of the XDATCAR_final frame (each frame has its
+!      own header, the frame number is the trajectory number)
 !
-if (xdat_first) then
-   write(57,'(a)') "Final sticking coefficient structures, from stick_coeff.x"
-   write(57,*) vasp_scale
-   write(57,*) vasp_a_vec
-   write(57,*) vasp_b_vec
-   write(57,*) vasp_c_vec
-   do i=1,nelems_vasp
-      write(57,'(a,a)',advance="no") " ",trim(vasp_names(i))
-   end do
-   write(57,*)
-   write(57,*) vasp_numbers(1:nelems_vasp)
-   xdat_first=.false.
-end if
-write(57,'(a,i9)') "Direct final structure of trajectory ",traj_act
+write(xdat_comment,'(a,i9,a,a,a)') "final structure of trajectory ",traj_act,", ", &
+   & trim(res_name),", written by Caracal (stick_coeff.x)"
+call xdatcar_head(57,xdat_comment,traj_act)
 !
 !     As in usual CONTCAR files, give the positions in direct coordinates!
 !     convert them back from cartesians, by using the inverse matrix

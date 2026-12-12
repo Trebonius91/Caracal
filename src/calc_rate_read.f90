@@ -264,7 +264,6 @@ do i = 1, nkey_lines
          call fatal
       end if
       print_gen=.true.
-      xdat_first=.true.  ! print header for first frame
 !
 !     if structures during the umbrella sampling phase shall be 
 !      printed to a trajectory (e.g., for MLIP trainings)
@@ -276,7 +275,6 @@ do i = 1, nkey_lines
          call fatal
       end if
       print_samp=.true.
-      xdat_first=.true.  ! print header for first frame
 !
 !     if structures during the recrossing phase shall be 
 !      printed to a trajectory (e.g., for MLIP trainings)
@@ -288,7 +286,6 @@ do i = 1, nkey_lines
          call fatal
       end if
       print_cross=.true.
-      xdat_first=.true.  ! print header for first frame
 
 !
 !    if the printout of the structure generaiton phase shall be 

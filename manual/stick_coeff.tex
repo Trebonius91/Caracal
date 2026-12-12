@@ -144,13 +144,13 @@ The structure is read from a VASP \texttt{POSCAR} file (keyword
 \kw{XYZSTART POSCAR}); the unit cell vectors are mandatory. Requirements:
 \begin{itemize}
 \item The surface lies in the $xy$ plane: the cell vectors $\ve a$ and $\ve b$
-  must not have $z$ components (checked in \src{stick\_coeff.f90}{1145--1151}).
+  must not have $z$ components (checked in \src{stick\_coeff.f90}{1146--1152}).
   The surface normal is $+z$, the vacuum is above the slab.
 \item The gas phase molecule consists of the \emph{last} \kw{NATOMS} atoms of the
   \texttt{POSCAR} file (default 2). All other atoms form the surface.
 \item The vacuum layer must be large enough: the highest possible atom of the
   molecule (initial COM height plus the radius of the molecule) must be below the
-  top of the cell (checked in \src{stick\_coeff.f90}{1217--1226}).
+  top of the cell (checked in \src{stick\_coeff.f90}{1218--1227}).
 \item The position and orientation of the molecule in the \texttt{POSCAR} file are
   irrelevant (they are randomized). Without EBK, its internal geometry (bond
   lengths) is used as the initial geometry; with EBK, only the bond length is used
@@ -317,12 +317,17 @@ traj\_results.dat & One line per trajectory: number, result
   additionally the initial bond length (\AA) and radial momentum (a.u.). The lines
   are written in the order in which the trajectories are finished. \\
 XDATCAR\_final & Final structures of all trajectories (direct coordinates,
-  first bead, XDATCAR format). \\
+  first bead, XDATCAR format). Each frame has its own full header (comment line
+  with the trajectory number and result, lattice vectors, elements,
+  \texttt{Direct configuration=} with the trajectory number). \\
 traj<n>.xyz & Trajectory of run $n$ (only with \kw{WRITE\_TRAJS}). \\
 XDATCAR\_samp & Only with \kw{PRINT\_SAMP}: structures of all trajectories every
-  \kw{TDUMP} fs (direct coordinates, first bead, XDATCAR format); each frame is
-  headed by \texttt{Direct trajectory <n> step <i>}. The frames of one trajectory
-  are contiguous, the trajectories are ordered by worker process. \\
+  \kw{TDUMP} fs (direct coordinates, first bead, XDATCAR format). Each frame has
+  its own full header, as written by VASP for variable cells or by ASE: comment line
+  \texttt{trajectory <n>, step <i>, ...}, lattice vectors, elements and
+  \texttt{Direct configuration= <i>}. Hence, files can be concatenated and read,
+  e.g., with ASE. The frames of one trajectory are contiguous, the trajectories are
+  ordered by worker process. \\
 bond\_potential.dat & Only with EBK (without \kw{EBK\_READ}): the bond potential
   $V(r)$; comment lines start with \texttt{\#}, data columns are the bond length
   (\AA) and the total potential energy of the system (eV). \\
@@ -355,29 +360,29 @@ $\ve s$ to Cartesian coordinates $\ve x=\mathbf C\ve s$.
 \subsection{Reference geometry of the molecule}
 At the start, the molecule is made whole across the periodic boundaries (minimum
 image convention with respect to its first atom, in direct coordinates) and its
-COM is moved to the origin (\src{stick\_coeff.f90}{1157--1174}):
+COM is moved to the origin (\src{stick\_coeff.f90}{1158--1175}):
 \begin{equation}
   \ve x_i^\text{ref}=\ve x_1+\mathbf C\left(\ve s_{i1}-\operatorname{nint}(\ve s_{i1})\right)
   -\ve R_\text{COM},\qquad \ve s_{i1}=\mathbf C^{-1}(\ve x_i-\ve x_1).
 \end{equation}
 The radius of the molecule, $r_\text{mol}=\max_i|\ve x_i^\text{ref}|$, and the
 reference interatomic distances $d_{ij}^\text{ref}=|\ve x_i^\text{ref}-\ve
-x_j^\text{ref}|$ (array \texttt{dist\_ref}, \src{stick\_coeff.f90}{1179--1183}) are
+x_j^\text{ref}|$ (array \texttt{dist\_ref}, \src{stick\_coeff.f90}{1180--1184}) are
 stored. With EBK, both are redefined (Sec.~\ref{sec:ebkinit_main}).
 
 \subsection{Position and orientation}
 \label{sec:placement}
 For each trajectory, five uniform random numbers $\xi_1,\dots,\xi_5\in[0,1)$ are
-drawn (\src{stick\_coeff.f90}{1376}).
+drawn (\src{stick\_coeff.f90}{1366}).
 \paragraph{Orientation.} The Euler angles (z-y-z convention)
 \begin{equation}
   \alpha=2\pi\xi_1,\qquad \beta=\arccos(2\xi_2-1),\qquad \gamma=2\pi\xi_3
 \end{equation}
 are distributed according to the Haar measure of the rotation group
 ($\cos\beta$ uniform), i.e., all orientations are equally probable
-(\src{stick\_coeff.f90}{1377--1379}). The rotation matrix
+(\src{stick\_coeff.f90}{1367--1369}). The rotation matrix
 $\mathbf R=\mathbf R_z(\alpha)\mathbf R_y(\beta)\mathbf R_z(\gamma)$ is written
-explicitly in \src{stick\_coeff.f90}{1383--1391}:
+explicitly in \src{stick\_coeff.f90}{1373--1381}:
 {\small\setlength{\arraycolsep}{2pt}
 \begin{equation}
 \mathbf R=\begin{pmatrix}
@@ -393,7 +398,7 @@ with $c_x=\cos x$, $s_x=\sin x$. The body $z$ axis is mapped onto the direction
 
 \paragraph{Lateral position and height.} The COM is placed uniformly in the
 surface unit cell and at the height $h$ (\kw{INIT\_HEIGHT}) above the highest
-surface atom (\src{stick\_coeff.f90}{1189--1190} and 1395--1396):
+surface atom (\src{stick\_coeff.f90}{1190--1191} and 1385--1386):
 \begin{equation}
   \ve R_\text{COM}=\xi_4\ve a+\xi_5\ve b,\qquad
   Z_\text{COM}=z_\text{top}+h,\quad z_\text{top}=\max_{i\in\text{surface}}z_i .
@@ -403,7 +408,7 @@ $\ve x_i=\ve R_\text{COM}+\mathbf R\,\ve x_i^\text{body}$, where
 $\ve x_i^\text{body}$ is the reference geometry (without EBK) or the sampled EBK
 geometry (Sec.~\ref{sec:assembly}). Atoms outside the cell are moved back along
 $\ve a$ and $\ve b$ (direct coordinates $s_{1,2}\to s_{1,2}-\lfloor s_{1,2}\rfloor$;
-\src{stick\_coeff.f90}{1416--1424}). All beads get the same positions.
+\src{stick\_coeff.f90}{1406--1414}). All beads get the same positions.
 
 \subsection{Initial momenta without EBK}
 \label{sec:thermal}
@@ -423,7 +428,7 @@ except for the COM momentum orthogonal to the surface (Sec.~\ref{sec:coll}).
 After the momenta are set, the $z$ component of the COM momentum of the molecule is
 replaced such that the COM kinetic energy orthogonal to the surface equals
 $E_\text{coll}$ (\kw{COLL\_ENER}), directed towards the surface
-(\src{stick\_coeff.f90}{1484} and 1514--1520):
+(\src{stick\_coeff.f90}{1474} and 1504--1510):
 \begin{equation}
   v_z=-\sqrt{\frac{2E_\text{coll}}{M}},\qquad
   p_{i,z}\leftarrow p_{i,z}+m_i\left(v_z-\frac{P_z}{M}\right),\quad
@@ -510,7 +515,7 @@ used PES on the master process (\src{ebk\_init.f90}{170--220}):
 \begin{itemize}
 \item the COM of the molecule is placed in the lateral center of the cell,
   $\ve R=\tfrac12(\ve a+\ve b)$, at the initial height $Z_\text{COM}$
-  (\src{stick\_coeff.f90}{1203--1204});
+  (\src{stick\_coeff.f90}{1204--1205});
 \item the bond is parallel to the $x$ axis, atom 1 at
   $X-\frac{m_2}{M}r$, atom 2 at $X+\frac{m_1}{M}r$; all other atoms stay at
   their input positions;
@@ -701,13 +706,13 @@ integral gives the classical period that is printed,
 \subsection{Positions and momenta of the two atoms}
 \label{sec:assembly}
 The molecule is built in its body frame with the bond along the $z$ axis and the COM
-in the origin (\src{stick\_coeff.f90}{1402--1406}):
+in the origin (\src{stick\_coeff.f90}{1392--1396}):
 \begin{equation}
   \ve x_1^\text{body}=\left(0,0,-\frac{m_2}{M}r\right),\qquad
   \ve x_2^\text{body}=\left(0,0,+\frac{m_1}{M}r\right),
 \end{equation}
 with the sampled bond length $r$. After \texttt{mdinit}, the momenta of the two
-atoms are replaced by (\src{stick\_coeff.f90}{1456--1465})
+atoms are replaced by (\src{stick\_coeff.f90}{1446--1455})
 \begin{equation}
   \ve p_1^\text{body}=\left(0,\frac{L}{r},-p_r\right),\qquad
   \ve p_2^\text{body}=\left(0,-\frac{L}{r},+p_r\right),\qquad L=\sqrt{J(J+1)},
@@ -729,7 +734,7 @@ Since $\mathbf R=\mathbf R_z(\alpha)\mathbf R_y(\beta)\mathbf R_z(\gamma)$ first
 rotates around the body $z$ axis (the bond) by the uniform angle $\gamma$, the
 direction of $\ve L$ around the bond is random; $\alpha,\beta$ give a uniform
 direction of the bond. The sampled $r$ and $p_r$ are stored in the result message
-(\src{stick\_coeff.f90}{1431--1432}) and written to \texttt{traj\_results.dat}.
+(\src{stick\_coeff.f90}{1421--1422}) and written to \texttt{traj\_results.dat}.
 
 The thermal momenta from \texttt{mdinit} are discarded completely for the
 molecule. Afterwards, Eq.~\eqref{eq:coll} adds the COM velocity towards the surface.
@@ -739,7 +744,7 @@ the surface.
 
 \subsection{Further effects of EBK on the program}
 \label{sec:ebkinit_main}
-After \texttt{ebk\_init} (\src{stick\_coeff.f90}{1202--1213}):
+After \texttt{ebk\_init} (\src{stick\_coeff.f90}{1203--1214}):
 \begin{itemize}
 \item the radius of the molecule is set to $r_\text{mol}=\frac{\max(m_1,m_2)}{M}r_2$
   (largest possible distance of an atom from the COM), used for the check that the
@@ -756,20 +761,20 @@ After \texttt{ebk\_init} (\src{stick\_coeff.f90}{1202--1213}):
 %=============================================================================
 
 Each trajectory is propagated with the velocity Verlet algorithm
-(\texttt{verlet.f90}, called in \src{stick\_coeff.f90}{1534--1535}). After each
-step, the trajectory is checked (\src{stick\_coeff.f90}{1560--1615}), using the COM
+(\texttt{verlet.f90}, called in \src{stick\_coeff.f90}{1524--1525}). After each
+step, the trajectory is checked (\src{stick\_coeff.f90}{1552--1607}), using the COM
 height $Z(t)$ of the molecule (first bead):
 \begin{enumerate}
 \item \textbf{Nonreactive:} $Z(t)>Z_\text{COM}(0)$, i.e., the molecule is reflected
-  and moves above its initial height (l.~1568--1573).
+  and moves above its initial height (l.~1560--1565).
 \item \textbf{Reactive, default criterion:} any interatomic distance of the molecule
   (minimum image convention in direct coordinates) exceeds
-  $f\cdot d_{ij}^\text{ref}$, $f=$\kw{BOND\_CRIT} (dissociation, l.~1597--1614).
+  $f\cdot d_{ij}^\text{ref}$, $f=$\kw{BOND\_CRIT} (dissociation, l.~1589--1606).
 \item \textbf{Reactive, \kw{NEW\_CRIT}:} the molecule stays below
   $z_\text{crit}=z_{\text{atom }i}+6.5$\,bohr ($i=$\kw{Z\_ATOM}) for
-  200\,fs without interruption (l.~1577--1590; parameters \texttt{d\_crit},
+  200\,fs without interruption (l.~1569--1582; parameters \texttt{d\_crit},
   \texttt{t\_crit} in l.~135--136). This criterion also counts molecular adsorption.
-\item \textbf{Unfinished:} no decision after \kw{STEPS} steps (l.~1624--1627).
+\item \textbf{Unfinished:} no decision after \kw{STEPS} steps (l.~1616--1619).
 \end{enumerate}
 With the default criterion, a molecularly adsorbed molecule (not dissociated, not
 reflected) is classified as unfinished.
@@ -779,12 +784,12 @@ reflected) is classified as unfinished.
 The molecule is never coupled to a thermostat; otherwise its directed motion and
 its (EBK) internal state would be destroyed. The number of molecule atoms is
 stored in the global variable \texttt{stick\_nat\_mol} (\texttt{evb\_mod.f90},
-l.~324; set in \src{stick\_coeff.f90}{598}). All exclusions are guarded by the
+l.~324; set in \src{stick\_coeff.f90}{599}). All exclusions are guarded by the
 flag \texttt{use\_stick\_coeff}, other programs (\texttt{dynamic.x},
 \texttt{calc\_rate.x}) are not affected:
 \begin{itemize}
 \item Andersen thermostat: the momenta of the molecule are saved and restored around
-  the call of \texttt{andersen} (\src{verlet.f90}{1186--1194});
+  the call of \texttt{andersen} (\src{verlet.f90}{1169--1177});
 \item Nos\'e--Hoover chain: the kinetic energy of the thermostatted subsystem and the
   momentum scaling exclude the molecule (\src{nhc.f90}{65--81} and 137--169);
 \item number of thermostatted degrees of freedom of the chain
@@ -793,7 +798,7 @@ flag \texttt{use\_stick\_coeff}, other programs (\texttt{dynamic.x},
 
 \subsection{Removal of total translation and rotation}
 At the end of each MD step, \texttt{verlet} calls \texttt{transrot}
-(\src{verlet.f90}{1335}, \texttt{transrot.f90}), which removes the total linear
+(\src{verlet.f90}{1318}, \texttt{transrot.f90}), which removes the total linear
 and angular momentum of the \emph{whole} system. For a large slab, the effect on the
 molecule is of the order of $m_\text{mol}/M_\text{slab}$ and small. For very small
 or nearly linear ``surfaces'' (e.g., a single atom in tests), it strongly modifies
@@ -815,6 +820,8 @@ stick\_coeff.f90 & Main program: input, setup, MPI master/worker scheme,
   placement and initialization of the molecule, MD loop, classification. \\
 stick\_result.f90 & Evaluation of one finished trajectory on the master: statistics,
   lines of \texttt{traj\_results.dat} and \texttt{XDATCAR\_final}. \\
+xdatcar\_head.f90 & Full header of one XDATCAR frame (comment, lattice, elements,
+  \texttt{Direct configuration=}); used for all XDATCAR files of CARACAL. \\
 ebk\_mod.f90 & Module with all global EBK settings and data. \\
 ebk\_init.f90 & Setup of the EBK state: scan or read-in of $V(r)$, spline, list of
   levels, energy, turning points, sampling maximum, printout. \\
@@ -843,53 +850,53 @@ e.g., \texttt{ebk\_mod.o} in l.~78, the EBK routines in l.~117--118).
 \textbf{Step} & \textbf{Lines} \\
 \midrule
 \endhead
-Declarations (molecule: l.~140--157, EBK: 158--163, \kw{PRINT\_SAMP}: 168--173, message header \texttt{n\_head}: 175) & 40--175 \\
-MPI initialization, program flags (\texttt{use\_stick\_coeff}) & 183--205 \\
-Read key file (\texttt{getkey}) and structure (\texttt{getxyz}) & 231, 259 \\
-Defaults and general keywords & 280--356 \\
-\texttt{molecule\{\}} section incl.\ EBK keywords (defaults 361--370) & 358--478 \\
-Checks of the settings (EBK checks: 557--595), \texttt{stick\_nat\_mol} & 480--630 \\
-Read the PES (\texttt{read\_pes}) & 634 \\
-Trajectory and \kw{PRINT\_SAMP} output frequency & 639--651 \\
-NVE and NVT sections, thermostat selection & 658--796 \\
-Time step conversion to a.u. & 801--806 \\
-\kw{RANDOM\_SEED}, \kw{READ\_VEL} & 851--910 \\
-POSCAR/ensemble checks, arrays \texttt{q\_i}, \texttt{p\_i}, fixed atoms & 970--1018 \\
-Printout of the job settings & 1042--1098 \\
-Random number initialization (per rank) & 1103 \\
-Cell matrix, check of the surface plane & 1137--1151 \\
-Reference geometry of the molecule, \texttt{dist\_ref} & 1157--1183 \\
-Surface top, initial COM height & 1189--1190 \\
-EBK setup (\texttt{ebk\_init}), $r_\text{mol}$, \texttt{dist\_ref} & 1202--1213 \\
-Checks: molecule fits into the cell, \kw{INIT\_HEIGHT} & 1217--1236 \\
-Storage of the initial structure \texttt{q\_i\_initial} & 1253--1254 \\
-Open \texttt{XDATCAR\_final}, \texttt{traj\_results.dat} (master) & 1259--1274 \\
-\kw{PRINT\_SAMP}: open \texttt{XDATCAR\_samp} (master) or the temporary files (workers) & 1275--1301 \\
-Master: distribution of trajectories & 1303--1343 \\
-Worker / serial: loop over trajectories & 1344--1650 \\
-\quad reset structure & 1364--1365 \\
-\quad Euler angles, rotation matrix, COM position & 1376--1396 \\
-\quad EBK sampling, body frame geometry & 1402--1411 \\
-\quad rotation and placement of the molecule & 1416--1424 \\
-\quad initial state in the message header & 1429--1432 \\
-\quad thermal momenta (\texttt{mdinit}) & 1443 \\
-\quad EBK momenta & 1456--1465 \\
-\quad collision energy, Eq.~\eqref{eq:coll} & 1484, 1514--1520 \\
-\quad MD loop with classification & 1523--1616 \\
-\quad \kw{PRINT\_SAMP}: frame of \texttt{XDATCAR\_samp} & 1536--1548 \\
-\quad final positions into message; evaluate or send & 1631--1648 \\
-\kw{PRINT\_SAMP}: append the temporary files to \texttt{XDATCAR\_samp} & 1659--1687 \\
-Final statistics and sticking coefficient (master) & 1692--1728 \\
+Declarations (molecule: l.~140--157, EBK: 158--163, \kw{PRINT\_SAMP}: 168--173, message header \texttt{n\_head}: 176) & 40--176 \\
+MPI initialization, program flags (\texttt{use\_stick\_coeff}) & 184--206 \\
+Read key file (\texttt{getkey}) and structure (\texttt{getxyz}) & 232, 260 \\
+Defaults and general keywords & 281--357 \\
+\texttt{molecule\{\}} section incl.\ EBK keywords (defaults 362--371) & 359--479 \\
+Checks of the settings (EBK checks: 558--596), \texttt{stick\_nat\_mol} & 481--631 \\
+Read the PES (\texttt{read\_pes}) & 635 \\
+Trajectory and \kw{PRINT\_SAMP} output frequency & 640--652 \\
+NVE and NVT sections, thermostat selection & 659--797 \\
+Time step conversion to a.u. & 802--807 \\
+\kw{RANDOM\_SEED}, \kw{READ\_VEL} & 852--911 \\
+POSCAR/ensemble checks, arrays \texttt{q\_i}, \texttt{p\_i}, fixed atoms & 971--1019 \\
+Printout of the job settings & 1043--1099 \\
+Random number initialization (per rank) & 1104 \\
+Cell matrix, check of the surface plane & 1138--1152 \\
+Reference geometry of the molecule, \texttt{dist\_ref} & 1158--1184 \\
+Surface top, initial COM height & 1190--1191 \\
+EBK setup (\texttt{ebk\_init}), $r_\text{mol}$, \texttt{dist\_ref} & 1203--1214 \\
+Checks: molecule fits into the cell, \kw{INIT\_HEIGHT} & 1218--1237 \\
+Storage of the initial structure \texttt{q\_i\_initial} & 1254--1255 \\
+Open \texttt{XDATCAR\_final}, \texttt{traj\_results.dat} (master) & 1260--1274 \\
+\kw{PRINT\_SAMP}: open \texttt{XDATCAR\_samp} (master) or the temporary files (workers) & 1275--1291 \\
+Master: distribution of trajectories & 1293--1333 \\
+Worker / serial: loop over trajectories & 1334--1642 \\
+\quad reset structure & 1354--1355 \\
+\quad Euler angles, rotation matrix, COM position & 1366--1386 \\
+\quad EBK sampling, body frame geometry & 1392--1401 \\
+\quad rotation and placement of the molecule & 1406--1414 \\
+\quad initial state in the message header & 1419--1422 \\
+\quad thermal momenta (\texttt{mdinit}) & 1433 \\
+\quad EBK momenta & 1446--1455 \\
+\quad collision energy, Eq.~\eqref{eq:coll} & 1474, 1504--1510 \\
+\quad MD loop with classification & 1513--1608 \\
+\quad \kw{PRINT\_SAMP}: frame of \texttt{XDATCAR\_samp} & 1526--1540 \\
+\quad final positions into message; evaluate or send & 1623--1640 \\
+\kw{PRINT\_SAMP}: append the temporary files to \texttt{XDATCAR\_samp} & 1651--1679 \\
+Final statistics and sticking coefficient (master) & 1684--1720 \\
 \bottomrule
 \end{longtable}
 
 \subsection{Parallelization and result messages}
 \label{sec:mpi}
 With one process (\texttt{psize=1}), this process calculates all trajectories one
-after another and evaluates them directly (\src{stick\_coeff.f90}{1353--1355},
-1642--1644). With more processes, rank 0 sends trajectory numbers to the workers
-(\texttt{mpi\_send}, l.~1314--1322) and sends a new number as soon as a result has
-been received (l.~1327--1343); the number $-1$ terminates a worker. Each result is a
+after another and evaluates them directly (\src{stick\_coeff.f90}{1343--1345},
+1634--1636). With more processes, rank 0 sends trajectory numbers to the workers
+(\texttt{mpi\_send}, l.~1304--1312) and sends a new number as soon as a result has
+been received (l.~1317--1333); the number $-1$ terminates a worker. Each result is a
 real array \texttt{message} of length \texttt{n\_head}$+3\,n_\text{atoms}n_\text{beads}$:
 
 \begin{center}
@@ -905,7 +912,7 @@ Index & Content \\
 \bottomrule
 \end{tabular}
 \end{center}
-The master evaluates it with \texttt{stick\_result} (\src{stick\_result.f90}{58--100}).
+The master evaluates it with \texttt{stick\_result} (\src{stick\_result.f90}{59--91}).
 The EBK setup is done by all processes: the master calculates or reads $V(r)$ and
 broadcasts it (\src{ebk\_init.f90}{121}, 163--166, 219); all further EBK steps are
 deterministic and performed by each process. Each process has its own random
@@ -957,22 +964,22 @@ ebk\_nquad & Number of quadrature points $N_q=1000$ (parameter). \\
 %=============================================================================
 
 \paragraph{New keyword in the molecule section.} Set the default value in
-\src{stick\_coeff.f90}{361--370}, add an \texttt{else if} branch in the keyword
-chain (pattern: \kw{EBK\_POINTS}, l.~444--452; the keyword string must be uppercase
+\src{stick\_coeff.f90}{362--371}, add an \texttt{else if} branch in the keyword
+chain (pattern: \kw{EBK\_POINTS}, l.~445--453; the keyword string must be uppercase
 with a trailing blank, compared via \texttt{keyword(1:n)} with $n$ larger than its
-length), validate it after the loop (l.~557--595), and document it in
+length), validate it after the loop (l.~558--596), and document it in
 \src{help.f90}{865--886}. Global settings used in other files belong into a
 module (e.g., \texttt{ebk\_mod.f90}).
 
 \paragraph{Langer modification.} Replace $J(J+1)$ by $(J+\frac12)^2$ in
 \src{ebk\_veff.f90}{69} (effective potential and quantization). Whether the
-angular momentum of the trajectory (\src{stick\_coeff.f90}{1457}) is changed as
+angular momentum of the trajectory (\src{stick\_coeff.f90}{1447}) is changed as
 well is a matter of the chosen convention (NQCDynamics.jl uses $\sqrt{J(J+1)}$ for
 the trajectory in both cases).
 
 \paragraph{Other orientation distributions} (e.g., molecule parallel or
 perpendicular to the surface, or alignment of $\ve L$): modify the Euler angles in
-\src{stick\_coeff.f90}{1377--1379}. With EBK, $\beta$ is the polar angle of the bond
+\src{stick\_coeff.f90}{1367--1369}. With EBK, $\beta$ is the polar angle of the bond
 with respect to the surface normal and $\gamma$ the angle of $\ve L$ around the
 bond: in the body frame, $\ve L$ points along $\ve e_x$, so the lab frame direction
 of $\ve L$ is $\mathbf R\ve e_x$; for $\gamma=0$ it lies in the plane spanned by
@@ -982,17 +989,17 @@ $\gamma=0$ ($\ve L$ antiparallel to $\ve e_z$: helicopter rotation) or
 $\gamma=\pi/2$ ($\ve L$ parallel to the surface: cartwheel rotation).
 
 \paragraph{Lateral grid of impact points.} Replace the random numbers
-\texttt{rnd(4:5)} in \src{stick\_coeff.f90}{1395} by a regular grid depending on
+\texttt{rnd(4:5)} in \src{stick\_coeff.f90}{1385} by a regular grid depending on
 \texttt{traj\_act}.
 
 \paragraph{Additional output per trajectory.} Increase \texttt{n\_head}
-(\src{stick\_coeff.f90}{175}), fill the new entries of \texttt{message} (pattern:
-l.~1429--1432; the final positions start at index \texttt{n\_head+1} automatically)
-and write them in \src{stick\_result.f90}{68--75}; update the header of
-\texttt{traj\_results.dat} (\src{stick\_coeff.f90}{1262--1272}).
+(\src{stick\_coeff.f90}{176}), fill the new entries of \texttt{message} (pattern:
+l.~1419--1422; the final positions start at index \texttt{n\_head+1} automatically)
+and write them in \src{stick\_result.f90}{69--76}; update the header of
+\texttt{traj\_results.dat} (\src{stick\_coeff.f90}{1263--1273}).
 
 \paragraph{New reactivity criterion.} Add it in the MD loop after the COM height
-(\src{stick\_coeff.f90}{1560--1615}); set \texttt{message(1)},
+(\src{stick\_coeff.f90}{1552--1607}); set \texttt{message(1)},
 \texttt{classified=.true.} and \texttt{exit} the loop.
 
 \paragraph{Final state analysis.} The final rovibrational state of a reflected
@@ -1001,15 +1008,15 @@ $L=|\ve r\times\ve p_\text{rel}|$ via $J=(\sqrt{1+4L^2}-1)/2$, and $\nu=n(E)$ wi
 \texttt{ebk\_action} for the internal energy $E$ (with \texttt{ebk\_j} set to the
 rounded $J$ before).
 
-\paragraph{EBK with RPMD.} The check in \src{stick\_coeff.f90}{567--573} allows
+\paragraph{EBK with RPMD.} The check in \src{stick\_coeff.f90}{568--574} allows
 only one bead. For RPMD, the EBK state would define the centroid; the bead
 fluctuations around it would have to be sampled from the free ring polymer
-distribution (e.g., normal mode sampling) before the momenta are set in l.~1456--1465.
+distribution (e.g., normal mode sampling) before the momenta are set in l.~1446--1455.
 
 \paragraph{Polyatomic molecules.} The placement and the collision energy work for
 any \kw{NATOMS}. An initialization of polyatomic molecules (e.g., normal mode
-sampling) would replace the body frame construction in l.~1402--1411 and the
-momenta in l.~1456--1465.
+sampling) would replace the body frame construction in l.~1392--1401 and the
+momenta in l.~1446--1455.
 
 %=============================================================================
 \section{Validation}

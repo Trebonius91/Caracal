@@ -113,7 +113,7 @@ OBJS = general.o evb_mod.o qmdff.o lm_module.o debug.o h2co_mod.o \
        ranvec.o erfinv.o erf.o erfcore.o temper.o matinv3.o \
        normal.o calendar.o egqmdff.o eqmdff3.o eqmdff.o \
        fatal.o getxyz.o gmres.o gradient.o gradnum.o hessevb.o \
-       vasp_cell_scale.o vasp_to_cart.o stick_result.o \
+       vasp_cell_scale.o vasp_to_cart.o stick_result.o xdatcar_head.o \
        ebk_spline.o ebk_veff.o ebk_turn.o ebk_action.o ebk_init.o ebk_sample.o \
        ebk_energy.o ebk_levels.o \
        hessqmdff.o prog_initial.o init_int.o xyz_2int.o grad2int.o \

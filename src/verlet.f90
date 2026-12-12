@@ -133,6 +133,8 @@ real(kind=8)::coord_mat(3,3),coord_inv(3,3)
 real(kind=8)::q_act_frac(3)
 real(kind=8)::q_full_frac(3,natoms,nbeads)
 logical::act_fix
+character(len=120)::xdat_comment  ! comment line of an XDATCAR frame
+character(len=20)::prog_xdat  ! name of the program, for XDATCAR comment lines
 !   for Nose-Hoover barostat
 real(kind=8)::e2,e4,e6,e8
 real(kind=8)::eterm2,term,term2,resize,expterm
@@ -683,19 +685,11 @@ if (constrain .lt. 0 .and. .not. use_stick_coeff) then
       if (coord_vasp) then
          open(unit=50,file="CONTCAR",status="replace")
          write(50,*) "CONTCAR (step ",istep,"), written by Caracal (dynamic.x)"
-         if (xdat_first) then
-            write(51,*) "XDATCAR written by Caracal (dynamic.x)"
-            write(51,*) vasp_scale
-            write(51,*) vasp_a_vec
-            write(51,*) vasp_b_vec
-            write(51,*) vasp_c_vec
-            do i=1,nelems_vasp
-               write(51,'(a,a)',advance="no") " ",trim(vasp_names(i))
-            end do
-            write(51,*)
-            write(51,*) vasp_numbers(1:nelems_vasp)
-            xdat_first=.false.
-         end if
+!
+!     Each XDATCAR frame gets its own full header
+!
+         write(xdat_comment,'(a,i9,a)') "step ",istep,", centroid, written by Caracal (dynamic.x)"
+         call xdatcar_head(51,xdat_comment,istep)
          write(50,*) vasp_scale
          write(50,*) vasp_a_vec
          write(50,*) vasp_b_vec
@@ -706,7 +700,6 @@ if (constrain .lt. 0 .and. .not. use_stick_coeff) then
          write(50,*)
          write(50,*) vasp_numbers(1:nelems_vasp)
          write(50,*) "Direct"
-         write(51,*) "Direct  step ",istep
          if (vasp_selective) then
             write(50,*) "Selective dynamics"
          end if
@@ -837,32 +830,11 @@ if (constrain .lt. 0 .or. print_gen .or. print_samp .or. print_cross) then
                write(50,*) "Selective dynamics"
             end if
             write(50,*) "Direct"
-            if (xdat_first) then
-               if (print_gen) then
-                  write(51,'(a,i9,a)') "step ",istep,", written by Caracal (calc_rate.x)"
-               else
-                  write(51,'(a,i9,a)') "step ",istep,", written by Caracal (dynamic.x)"
-               end if
-
 !
 !     Write the current xi value and ideal xi value to a separate file
 !      (only calc_rate.x opens this file)
 !    
-               if (use_calc_rate) then
-                  write(54,*) xi_real,xi_ideal
-                  flush(54)
-               end if
-               write(51,*) vasp_scale
-               write(51,*) vasp_a_vec
-               write(51,*) vasp_b_vec
-               write(51,*) vasp_c_vec
-               do i=1,nelems_vasp
-                  write(51,'(a,a)',advance="no") " ",trim(vasp_names(i))
-               end do
-               write(51,*)
-               write(51,*) vasp_numbers(1:nelems_vasp)
-               xdat_first=.false.
-            else if (use_calc_rate) then
+            if (use_calc_rate) then
                write(54,*) xi_real,xi_ideal
                flush(54)
             end if
@@ -870,16 +842,27 @@ if (constrain .lt. 0 .or. print_gen .or. print_samp .or. print_cross) then
 !     Write the XDATCAR file, either with or without energy/gradient information
 !      written as additional columns (not a real training set format!)
 !     Coordinates still direct, but no selective markers anymore
+!     Each XDATCAR frame gets its own full header (comment line with the 
+!      MD step and, for the MACE format, the energy in eV)
 !
+            if (use_calc_rate) then
+               prog_xdat="calc_rate.x"
+            else
+               prog_xdat="dynamic.x"
+            end if
             if (train_format .eq. "MACE") then
-               write(51,'(a,i9,a,f21.9)') "Direct step ",istep," energy: ",e_bead1*evolt
+               write(xdat_comment,'(a,i9,a,f21.9,a,a,a)') "step ",istep,", energy: ", &
+                  & e_bead1*evolt," eV, written by Caracal (",trim(prog_xdat),")"
+               call xdatcar_head(51,xdat_comment,istep)
                do i=1,natoms
                   q_act_frac=matmul(coord_inv,q_i(:,i,1)*bohr)
                   write(50,*) q_act_frac(:),-derivs(:,i,1)/bohr*evolt
                   write(51,*) q_act_frac(:),-derivs(:,i,1)/bohr*evolt
                end do
             else
-               write(51,'(a,i9)') "Direct step ",istep
+               write(xdat_comment,'(a,i9,a,a,a)') "step ",istep,", written by Caracal (", &
+                  & trim(prog_xdat),")"
+               call xdatcar_head(51,xdat_comment,istep)
 !
 !     As in usual CONTCAR files, give the positions in direct coordinates!
 !     convert them back from cartesians, by using the inverse matrix

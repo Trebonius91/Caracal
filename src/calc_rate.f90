@@ -1311,7 +1311,6 @@ allocate(p_i(3,natoms,nbeads))
 if (print_samp) then
    print_cross=.false.
    print_gen=.false.
-   xdat_first=.true.
 !   open(unit=54,file="traj_samp_xi.dat",status="replace")
 !   if (coord_vasp) then
 !      open(unit=51,file="XDATCAR_samp",status="replace")
@@ -2284,7 +2283,6 @@ print_cross=print_cross_backup
 if (print_cross) then
    print_gen=.false.
    print_samp=.false.
-   xdat_first=.true.
    if (xi_pos_manual .lt. -10.d0 .or. xi_pos_manual .gt. 10.d0) then
       xi_pos_manual = 1.d0
    end if
