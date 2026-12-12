@@ -284,13 +284,11 @@ bond lengths of the \texttt{POSCAR} file and thermal momenta (Sec.~\ref{sec:ther
 
 \paragraph{Choice of the simulation time.}
 The total simulated time per trajectory is \kw{STEPS}$\times$\kw{DELTAT}
-(here $200\times 0.2$\,fs $=40$\,fs). The molecule needs approximately
+(here $5000\times 0.2$\,fs $=1000$\,fs). The molecule needs approximately
 $t_\text{impact}\approx h/v_z$ to reach the surface, with $v_z=\sqrt{2E_\text{coll}/M}$.
 For H$_2$ ($M=2$\,u) with $E_\text{coll}=0.5$\,eV, $v_z\approx 0.069$\,\AA/fs and
 $t_\text{impact}\approx 100$\,fs for $h=7$\,\AA; a nonreactive trajectory also
-needs the same time to return to its initial height. In this case, the number of
-steps should be increased to at least several thousand (e.g., \kw{steps 5000},
-i.e., 1\,ps), otherwise most trajectories remain unfinished. For heavier molecules
+needs the same time to return to its initial height. For heavier molecules
 or smaller collision energies, the necessary time is longer. The time step should
 resolve the fastest vibration (H$_2$: period $\approx 8$\,fs, i.e.,
 $\Delta t\le 0.2$\,fs).
