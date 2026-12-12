@@ -27,14 +27,31 @@ LIBRARY = libcaracal.a
 STRIP = strip
 
 #   (The shell commands below are evaluated only once, due to :=)
+
+#   Python executable of the currently active environment
+PYTHON = python
 #   The Python.h header files for the ASE wrapper
-PYINCLUDES := $(shell python3-config --includes)
+PYINCLUDES = -I$(shell $(PYTHON) -c "import sysconfig; print(sysconfig.get_path('include'))")
+
 #   The absolute path of the directory with the Python files
-PYTHON_SRC_DIR := $(shell realpath ./C_API)
+PYTHON_SRC_DIR = $(shell realpath ./C_API)
+
+#   Directory containing the Python library
+PYTHON_LIBDIR = $(shell $(PYTHON) -c "import sysconfig; print(sysconfig.get_config_var('LIBDIR'))")
+
+#   For the final linking: the explicit location of the Python library
+PYTHON_LINK = -L$(PYTHON_LIBDIR) -Wl,-rpath,$(PYTHON_LIBDIR) $(PYTHON_LIB)
+
+#   The name of the Python library, depending on the current version
+PYTHON_LIB = -lpython$(shell $(PYTHON) -c "import sysconfig; print(sysconfig.get_config_var('LDVERSION') or sysconfig.get_config_var('VERSION'))")
+#   The Python.h header files for the ASE wrapper
+#PYINCLUDES := $(shell python3-config --includes)
+#   The absolute path of the directory with the Python files
+#PYTHON_SRC_DIR := $(shell realpath ./C_API)
 #   For the final linking: the Python library flags, including -lpythonX.Y
 #   (--embed is needed for Python >= 3.8, older versions do not know it)
-PYTHON_LINK := $(shell python3-config --ldflags --embed 2>/dev/null || \
-     python3-config --ldflags)
+#PYTHON_LINK := $(shell python3-config --ldflags --embed 2>/dev/null || \
+#     python3-config --ldflags)
 
 
 #   Location of the GULP package, if compiled with Caracal
