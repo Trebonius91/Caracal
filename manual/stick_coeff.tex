@@ -251,23 +251,26 @@ mace{
 xyzstart POSCAR
 rpmd_beads 1
 ensemble nvt
-steps 200
+steps 5000
 deltat 0.2
 tdump 1
-num_trajs 100
+num_trajs 1000
 
 molecule{
   coll_ener 0.5
   init_height 7.0
   natoms 2
-  ebk 0 0
+  ebk 1 2
+  ebk_range 0.3 3.0
   ebk_points 200
+  # optional, if former potential shall be read
+  ebk_read bound_potential.dat
 }
 
 write_trajs
 bond_crit 2.0
 nvt{
-  temp 100
+  temp 500
   thermostat nose-hoover
 }
 \end{lstlisting}
