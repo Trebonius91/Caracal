@@ -101,11 +101,11 @@ Missing li6raries have no impact on the general functionality of Caracal.
 
 ## Compiling from Source
 
-The Makefile, which is located in the main directory, should be modified to meet your system requirements, choosing a suitable set of compiler and required libraries
-(a separate configure file will be added in the future). 
+The Makefile, which is located in the main directory, should be modified to meet your system requirements, choosing a suitable set of compiler and required libraries. 
 The compiler suite is chosen with the switch `COMPILER` at the beginning of the Makefile: `gnu` (gfortran/gcc with mpifort/mpicc, default), `intel` (Intel oneAPI ifx/icx with mpiifx/mpiicx) or `intel_classic` (ifort/icc with mpiifort/mpiicc).
 It can also be given on the command line, e.g., `make COMPILER=intel`; after a change, all files are compiled again automatically.
 The Intel MKL (LAPACK, BLAS, FFTW) is linked from `$MKLROOT`. 
+The degree of optimization (-Ox) can be set with the OPTIMIZATION flag directly below the COMPILER flag. Default is -O2. 
 Since Caracal now includes an API to call machine-learned interatomic potential (MLIP) energies+gradients from ASE, up to date Fortran and C compilers need to be present, as well as a recent Python version. 
 If the latter differs too much from the first, broken dependencies can occur during linking.
 
@@ -179,3 +179,5 @@ Here, literature referring to the different methods included into Caracal are gi
 - 06/04/2025: A new program stick_coeff.x enabling the automated calculation of molecular sticking coefficients on surfaces has been added.
 - 07/09/2025: The inclusion of several modern machine-learned interatomic potential (MLIP) distributions like MACE has been made possible by a C-wrapper to the ASE program.
 - 02/10/2026: The targeted printout of training set information for MLIP traininings or fine-tunings during calc_rate.x calculations as been added.
+- 12/12/2026: The stick_coeff.x program has been improved and overhauled; it now enables Einstein-Brillouin-Keller (EBK) quantization of initial conditions and MLIP fine-tunings. 
+- 12/12/2026: The Makefile has been overhauled and now works well with GNU and Intel compilers.

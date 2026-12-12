@@ -1,5 +1,5 @@
 # Makefile for compiling Caracal
-# Edited by Julien Steffen, 2023
+# Edited by Julien Steffen, 2026
 
 #   Choose the compiler suite (with the matching MPI compiler wrappers):
 #    gnu           : GNU compilers (gfortran/gcc), wrappers mpifort/mpicc
@@ -10,6 +10,11 @@
 #   It can also be given on the command line: make COMPILER=intel
 #   After a change, all files are compiled again automatically
 COMPILER = gnu
+
+#  Change between fast compilation/slow execution (-O0) and 
+#   and slow compilation+large files/fast execution (-O3), default 
+#   is -O2
+OPTIMIZATION = -O2
 
 #   Location of the compiled and linked executables (they are also
 #   copied into the ../bin directory of Caracal)
@@ -51,12 +56,12 @@ ifeq ($(COMPILER),gnu)
    FC = mpifort
    CC = mpicc
    FFLAGS = -cpp -fopenmp ${GULPFF} -fno-align-commons -DPARALLEL \
-        -fallow-argument-mismatch -O1
+        -fallow-argument-mismatch ${OPTIMIZATION}
 #   Fortran Compiler flags, debug version
 #   FFLAGS = -cpp -fopenmp ${GULPFF} -fno-align-commons -DPARALLEL \
 #        -fallow-argument-mismatch -g -fbacktrace -fcheck=bounds \
 #        -ffpe-trap=zero,invalid,overflow
-   CFLAGS = ${PYINCLUDES} -O2 -DPYTHON_SRC_DIR=\"$(PYTHON_SRC_DIR)\"
+   CFLAGS = ${PYINCLUDES} ${OPTIMIZATION} -DPYTHON_SRC_DIR=\"$(PYTHON_SRC_DIR)\"
 #   (libgomp is added by -fopenmp, libgfortran by mpifort)
    LINKFLAGS = -fopenmp -static-libgcc
    MKLTHREAD = -lmkl_gnu_thread
@@ -68,11 +73,11 @@ else ifeq ($(COMPILER),intel)
    FC = mpiifx
    CC = mpiicx
    FFLAGS = -fpp -qopenmp ${GULPFF} -align nocommons -DPARALLEL \
-        -fp-model precise -O1
+        -fp-model precise ${OPTIMIZATION}
 #   Fortran Compiler flags, debug version
 #   FFLAGS = -fpp -qopenmp ${GULPFF} -align nocommons -DPARALLEL \
 #        -fp-model precise -g -traceback -check bounds -fpe0
-   CFLAGS = ${PYINCLUDES} -O2 -DPYTHON_SRC_DIR=\"$(PYTHON_SRC_DIR)\"
+   CFLAGS = ${PYINCLUDES} ${OPTIMIZATION} -DPYTHON_SRC_DIR=\"$(PYTHON_SRC_DIR)\"
 #   (libiomp5 is added by -qopenmp, the Fortran runtime by mpiifx)
    LINKFLAGS = -qopenmp
    MKLTHREAD = -lmkl_intel_thread
@@ -82,12 +87,12 @@ else ifeq ($(COMPILER),intel_classic)
    FC = mpiifort
    CC = mpiicc
    FFLAGS = -fpp -qopenmp ${GULPFF} -align nocommons -DPARALLEL \
-        -fp-model precise -diag-disable=10448 -O1
+        -fp-model precise -diag-disable=10448 ${OPTIMIZATION}
 #   Fortran Compiler flags, debug version
 #   FFLAGS = -fpp -qopenmp ${GULPFF} -align nocommons -DPARALLEL \
 #        -fp-model precise -diag-disable=10448 -g -traceback \
 #        -check bounds -fpe0
-   CFLAGS = ${PYINCLUDES} -O2 -diag-disable=10441 \
+   CFLAGS = ${PYINCLUDES} ${OPTIMIZATION} -diag-disable=10441 \
         -DPYTHON_SRC_DIR=\"$(PYTHON_SRC_DIR)\"
 #   (libiomp5 is added by -qopenmp, the Fortran runtime by mpiifort)
    LINKFLAGS = -qopenmp -diag-disable=10448
