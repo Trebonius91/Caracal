@@ -205,8 +205,8 @@ EBK [$\nu$] [$J$] & Activates the EBK initialization of a diatomic molecule with
   vibrational quantum number $\nu$ and rotational quantum number $J$
   (default: off; then the input geometry and thermal momenta are used). \\
 EBK\_RANGE [$r_\text{min}$] [$r_\text{max}$] & Bond length range of the scan of
-  the bond potential in \AA\ (default: 0.5 to 4 times the bond length in the input
-  structure). \\
+  the bond potential, absolute values in \AA\ (default without \kw{EBK\_RANGE}:
+  0.5 and 4 times the bond length in the \texttt{POSCAR} file). \\
 EBK\_POINTS [n] & Number of bond lengths of the scan (default 200, at least 10). \\
 EBK\_READ [file] & Read the bond potential from a file written by an earlier run
   (\texttt{bond\_potential.dat}) instead of calculating it. \\
@@ -497,9 +497,11 @@ used PES on the master process (\src{ebk\_init.f90}{169--219}):
   $X-\frac{m_2}{M}r$, atom 2 at $X+\frac{m_1}{M}r$; all other atoms stay at
   their input positions;
 \item $r_k=r_\text{min}+(k-1)\frac{r_\text{max}-r_\text{min}}{N-1}$,
-  $k=1,\dots,N$ (\kw{EBK\_RANGE}, \kw{EBK\_POINTS}; default
+  $k=1,\dots,N$, with $N$ given by \kw{EBK\_POINTS} (default 200) and the
+  borders $r_\text{min}$, $r_\text{max}$ given by \kw{EBK\_RANGE} as absolute bond
+  lengths in \AA; without \kw{EBK\_RANGE}, the default range is
   $[0.5\,r_\text{in},4\,r_\text{in}]$ with the bond length $r_\text{in}$ of the
-  input structure, $N=200$).
+  \texttt{POSCAR} file (\src{ebk\_init.f90}{172--173}).
 \end{itemize}
 The result is written to \texttt{bond\_potential.dat} (\src{ebk\_init.f90}{200--215})
 and broadcast to all processes. Alternatively, it is read in from such a file
@@ -741,7 +743,7 @@ ebk\_sample.f90 & Sampling of $r$ and $p_r$ for one trajectory. \\
 mdinit.f90 & Initial forces and (thermal) momenta of all atoms. \\
 verlet.f90 & One velocity Verlet step incl.\ thermostats. \\
 andersen.f90, nhc.f90 & Andersen and Nos\'e--Hoover chain thermostats. \\
-help.f90 & Keyword overview (\texttt{stick\_coeff.x -h}, l.~827--905). \\
+help.f90 & Keyword overview (\texttt{stick\_coeff.x -h}, l.~827--906). \\
 \bottomrule
 \end{longtable}
 New source files must be added to the object list \texttt{OBJS} in both
@@ -870,7 +872,7 @@ ebk\_nquad & Number of quadrature points $N_q=1000$ (parameter). \\
 chain (pattern: \kw{EBK\_POINTS}, l.~433--441; the keyword string must be uppercase
 with a trailing blank, compared via \texttt{keyword(1:n)} with $n$ larger than its
 length), validate it after the loop (l.~546--584), and document it in
-\src{help.f90}{865--883}. Global settings used in other files belong into a
+\src{help.f90}{865--884}. Global settings used in other files belong into a
 module (e.g., \texttt{ebk\_mod.f90}).
 
 \paragraph{Langer modification.} Replace $J(J+1)$ by $(J+\frac12)^2$ in
