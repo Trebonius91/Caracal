@@ -193,6 +193,14 @@ use_rpmd=.true.
 !
 use_calc_rate=.false.
 !
+!     No structure generation or recrossing frames are written (calc_rate options);
+!      their frequencies are set to valid values nevertheless (used in mod in verlet)
+!
+print_gen=.false.
+print_cross=.false.
+print_gen_freq=1
+print_cross_freq=1
+!
 !     The program stick_coeff is used! 
 !
 use_stick_coeff = .true.
