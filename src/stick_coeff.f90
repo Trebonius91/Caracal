@@ -461,11 +461,11 @@ do i = 1, nkey_lines
                call fatal
             end if
             ebk_read=.true.
-         else if (len_trim(keyword) .gt. 0) then
-            if (rank .eq. 0) then
-               write(*,*) "Unknown keyword in the molecule section: ",trim(keyword)
-            end if
-            call fatal
+!         else if (len_trim(keyword) .gt. 0) then
+!            if (rank .eq. 0) then
+!               write(*,*) "Unknown keyword in the molecule section: ",trim(keyword)
+!            end if
+!            call fatal
          end if
       end do
       if (.not. mol_section_end) then
