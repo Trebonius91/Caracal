@@ -36,10 +36,10 @@ subroutine optimize_3evb(energies_qmdff,datapoints,&
 use general
 use evb_mod
 implicit none
+integer::datapoints,fileenergy_unit,nat
 real(kind=8),dimension(datapoints,3)::energies_qmdff
 real(kind=8),dimension(datapoints)::energies_reference,energies_result
 real(kind=8),dimension(datapoints)::dq_dq1,dq_dq2
-integer::datapoints,fileenergy_unit,nat
 integer::i,j,k,m,par_num,maxstep,worse
 real(kind=8),dimension(:),allocatable::beta_grad !the beta_vector(gradient)
 real(kind=8),dimension(:,:),allocatable::alpha_hess !the alpha_matrix(hessian)

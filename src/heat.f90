@@ -40,9 +40,9 @@ subroutine heat(n,at,de_mol,zpve_h298m,freq)
 use qmdff
 implicit none
 
+integer::n,at(n)
 real(kind=8)::freq(3*n) 
 real(kind=8)::de_mol
-integer::n,at(n)
 integer::nelem(94)
 real(kind=8)::so(94),h298a(94)
 real(kind=8)::au2cal, so_sum, zpve_h298m, corr

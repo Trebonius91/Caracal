@@ -33,8 +33,8 @@
 !
 subroutine outgeo(n,at,xyz,e)
 implicit none
-real(kind=8)::xyz(3,n),e
 integer::n,at(n),i
+real(kind=8)::xyz(3,n),e
 character(len=2)::asym
 
 write(100,*)n

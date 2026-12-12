@@ -39,6 +39,7 @@ use evb_mod
 use general
 use lm_module
 implicit none
+integer::nat,datapoints  ! number of atoms, number of reference data points
 real(kind=8),dimension(datapoints,2)::energies_qmdff 
 real(kind=8),dimension(datapoints)::energies_reference,qmdff_shift,dq_dq,energies_result
 real(kind=8),dimension(3,nat)::coord,coord_ts
@@ -55,7 +56,7 @@ real(kind=8)::ep2,ep3,numerator
 integer::int_mode
 integer::par_num
 character(len=40)::fileenergy,filegeo,filets 
-integer::nat,datapoints,parameters,i,fileenergy_unit,info,maxstep,j,k,worse,m
+integer::parameters,i,fileenergy_unit,info,maxstep,j,k,worse,m
 logical::has_next
 logical::bad_run    ! decides, if a levenberg marquardt run should be broken off 
 ! random number generation:

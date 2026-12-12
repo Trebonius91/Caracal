@@ -35,9 +35,9 @@
 subroutine splitmol(n,ic,xyz,wbo,mlist,mol1,iat1,iat2)
 use qmdff
 implicit none
+integer::n,ic(n)
 real(kind=8)::xyz(3,n)
 real(kind=8)::wbo(n,n)
-integer::n,ic(n)
 integer::nn(21,10000)
 integer::mlist(*)
 integer::mol1,iat1,iat2
