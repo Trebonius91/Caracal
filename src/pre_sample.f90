@@ -140,7 +140,7 @@ close(55)
 !    print success message and asure that later starts of calculations
 !    with the same settings do not restart it
 !
-call system("touch presampling_finished")
+call execute_command_line("touch presampling_finished")
 write(15,*) "----------------------------------------------"
 write(15,*) "Presampling of COM distances finished!"
 write(15,*)

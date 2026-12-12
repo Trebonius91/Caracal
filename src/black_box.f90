@@ -716,7 +716,7 @@ end if
 !    If needed, check if executables are really in the stated links 
 !
 if ((software_irc .eq. "G") .or. (software_gf .eq. "G") .or. (software_ens) .eq. "G") then
-   sys_stat=system("command -v " // trim(link_gaussian) // " > sys.log")
+   call execute_command_line("command -v " // trim(link_gaussian) // " > sys.log",exitstat=sys_stat)
    if (sys_stat .ne. 0) then
       write(*,*) "ERROR! Gaussian executable could not been found at ",trim(link_gaussian)," !"
       write(*,*) " Please add or alter the GAUSSIAN keyword (SYMLINKS section)!"
@@ -725,7 +725,7 @@ if ((software_irc .eq. "G") .or. (software_gf .eq. "G") .or. (software_ens) .eq.
 end if
 
 if ((software_irc .eq. "O") .or. (software_ens .eq. "O") .or. (software_gf) .eq. "O") then
-   sys_stat=system("command -v " // trim(link_orca) // " > sys.log")
+   call execute_command_line("command -v " // trim(link_orca) // " > sys.log",exitstat=sys_stat)
    if (sys_stat .ne. 0) then
       write(*,*) "ERROR! orca executable could not been found at ",trim(link_gaussian)," !"
       write(*,*) " Please add or alter the ORCA keyword (SYMLINKS section)!"
@@ -734,14 +734,14 @@ if ((software_irc .eq. "O") .or. (software_ens .eq. "O") .or. (software_gf) .eq.
 end if
 
 
-sys_stat=system("command -v " // trim(link_qmdffgen) // " > sys.log")
+call execute_command_line("command -v " // trim(link_qmdffgen) // " > sys.log",exitstat=sys_stat)
 if (sys_stat .ne. 0) then
    write(*,*) "ERROR! qmdffgen.x executable could not been found at ",trim(link_qmdffgen)," !"
    write(*,*) " Please add or alter the QMDFFGEN keyword (SYMLINKS section)!"
    call fatal
 end if
 
-sys_stat=system("command -v " // trim(link_rpmd) // " > sys.log")
+call execute_command_line("command -v " // trim(link_rpmd) // " > sys.log",exitstat=sys_stat)
 if (sys_stat .ne. 0) then
    write(*,*) "ERROR! calc_rate.x executable could not been found at ",trim(link_rpmd)," !"
    write(*,*) " Please add or alter the CALC_RATE keyword (SYMLINKS section)!"
@@ -1259,7 +1259,7 @@ write(*,*)
 write(*,*) "---- TASK 1: extract IRC/MEP reference informations ----------"
 write(*,*) 
 if (software_irc .eq. "G") then
-   formchk_stat=system("formchk " // chk_name // " " // fchk_name )
+   call execute_command_line("formchk " // chk_name // " " // fchk_name ,exitstat=formchk_stat)
    if (formchk_stat .ne. 0) then
       write(*,*) "ERROR! The formchk command needed for extraction of the"
       write(*,*) "  name.chk file wasn't successful! Check your settings."
@@ -1635,7 +1635,7 @@ if (software_irc .eq. "G") then
 !     Generate output folder for IRC informations
 !
    inquire(file="mep_irc", exist=exist)
-   if (.not. exist)  call system("mkdir mep_irc")
+   if (.not. exist)  call execute_command_line("mkdir mep_irc")
 !
 !     Output file for energies
 !   
@@ -1749,7 +1749,7 @@ else if (software_irc .eq. "O") then
 !     Generate output folder for IRC informations
 !
    inquire(file="mep_irc", exist=exist)
-   if (.not. exist)  call system("mkdir mep_irc")
+   if (.not. exist)  call execute_command_line("mkdir mep_irc")
 !
 !     Output file for energies
 !   
@@ -1808,8 +1808,8 @@ inquire(file="products/calc_done", exist=products_done)
 
 if (.not. reactants_done .or. .not. products_done) then
 
-   call system("mkdir reactants")
-   call system("mkdir products")
+   call execute_command_line("mkdir reactants")
+   call execute_command_line("mkdir products")
 
    if (software_gf .eq. "G") then
 
@@ -1824,9 +1824,9 @@ write(*,*)
 !
       do k=1,2
          if (k .eq. 1) then
-            sys_stat=chdir("reactants")
+            call change_dir("reactants",sys_stat)
          else if (k .eq. 2) then
-            sys_stat=chdir("products")
+            call change_dir("products",sys_stat)
          end if
          if (sys_stat .ne. 0) then
             write(*,*) "ERROR! Directory reactants/producs can't be accessed!"
@@ -1873,7 +1873,7 @@ write(*,*)
          
          write(16,*) 
          close(16)
-         sys_stat=chdir("..")
+         call change_dir("..",sys_stat)
       end do
 !
 !     Now start Gaussian Jobs for geoopts 
@@ -1884,32 +1884,32 @@ write(*,*)
 !     First reactants 
 !
          write(*,*) "Start geometry optimization of reactants minimum."
-         sys_stat=chdir("reactants") 
+         call change_dir("reactants",sys_stat)
          if (sys_stat .ne. 0) then
             write(*,*) "ERROR! Directory reactants can't be accessed!"
             call fatal
          end if
-         sys_stat=system(trim(link_gaussian)// " reactants_opt.com")            
+         call execute_command_line(trim(link_gaussian)// " reactants_opt.com",exitstat=sys_stat)
          if (sys_stat .ne. 0) then
             write(*,*) "ERROR! The Gaussian16 calculation in 'reactants' failed!"
             call fatal
          end if
-         sys_stat=chdir("..")
+         call change_dir("..",sys_stat)
 !
 !     Then products 
 !
          write(*,*) "Start geometry optimization of products minimum."
-         sys_stat=chdir("products")
+         call change_dir("products",sys_stat)
          if (sys_stat .ne. 0) then
             write(*,*) "ERROR! Directory products can't be accessed!"
             call fatal
          end if
-         sys_stat=system(trim(link_gaussian)// "  products_opt.com")          
+         call execute_command_line(trim(link_gaussian)// "  products_opt.com",exitstat=sys_stat)
          if (sys_stat .ne. 0) then
             write(*,*) "ERROR! The Gaussian16 calculation in 'products' failed!"
             call fatal
          end if
-         sys_stat=chdir("..")
+         call change_dir("..",sys_stat)
 
       else 
 !
@@ -1919,51 +1919,51 @@ write(*,*)
 !     First reactants 
 !
          write(*,*) "Start geometry optimization of reactants minimum."
-         sys_stat=chdir("reactants")
+         call change_dir("reactants",sys_stat)
          if (sys_stat .ne. 0) then
             write(*,*) "ERROR! Directory reactants can't be accessed!"
             call fatal
          end if
-         sys_stat=system(trim(link_gaussian)// " reactants_opt.com &")
+         call execute_command_line(trim(link_gaussian)// " reactants_opt.com &",exitstat=sys_stat)
          if (sys_stat .ne. 0) then
             write(*,*) "ERROR! The Gaussian16 calculation in 'reactants' failed!"
             call fatal
          end if
-         sys_stat=chdir("..")
+         call change_dir("..",sys_stat)
 !
 !     Then products 
 !
          write(*,*) "Start geometry optimization of products minimum."
-         sys_stat=chdir("products")
+         call change_dir("products",sys_stat)
          if (sys_stat .ne. 0) then
             write(*,*) "ERROR! Directory products can't be accessed!"
             call fatal
          end if
-         sys_stat=system(trim(link_gaussian)// " products_opt.com &")
+         call execute_command_line(trim(link_gaussian)// " products_opt.com &",exitstat=sys_stat)
          if (sys_stat .ne. 0) then
             write(*,*) "ERROR! The Gaussian16 calculation in 'products' failed!"
             call fatal
          end if
-         sys_stat=chdir("..")
+         call change_dir("..",sys_stat)
 !
 !     Now test each second, if the calculations are finished (then, the last line of the 
 !     name.log file begins with 'Normal termination of Gaussian')
 ! 
          geo_reactants=0
          geo_products=0
-         call sleep(1)
+         call execute_command_line("sleep 1")
          do 
 !
 !     First reactants
 !
             if (geo_reactants .ne. 1) then
-               sys_stat=chdir("reactants")
+               call change_dir("reactants",sys_stat)
                if (sys_stat .ne. 0) then
                   write(*,*) "ERROR! Directory reactants can't be accessed!"
                   call fatal
                end if
-               sys_stat=system("tail -1 reactants_opt.log > tail.out &")
-               sys_stat=system("sleep 0.1")
+               call execute_command_line("tail -1 reactants_opt.log > tail.out &",exitstat=sys_stat)
+               call execute_command_line("sleep 0.1",exitstat=sys_stat)
                open (unit=16,file="tail.out") 
                read(16,'(a)',iostat=readstat) a80
                if (readstat .eq. 0) then
@@ -1976,19 +1976,19 @@ write(*,*)
                   end if
                end if
                close(16)
-               sys_stat=chdir("..")
+               call change_dir("..",sys_stat)
             end if
 !
 !     Then products 
 !
             if (geo_products .ne. 1) then
-               sys_stat=chdir("products")
+               call change_dir("products",sys_stat)
                if (sys_stat .ne. 0) then
                   write(*,*) "ERROR! Directory products can't be accessed!"
                   call fatal
                end if
-               sys_stat=system("tail -1 products_opt.log > tail.out &")
-               sys_stat=system("sleep 0.1")
+               call execute_command_line("tail -1 products_opt.log > tail.out &",exitstat=sys_stat)
+               call execute_command_line("sleep 0.1",exitstat=sys_stat)
                open (unit=16,file="tail.out")
                read(16,'(a)',iostat=readstat) a80
                if (readstat .eq. 0) then
@@ -2001,13 +2001,13 @@ write(*,*)
                   end if
                end if
                close(16)
-               sys_stat=chdir("..")
+               call change_dir("..",sys_stat)
             end if
             if ((geo_reactants .eq. 1) .and. (geo_products .eq. 1)) exit
-            call sleep(1)
+            call execute_command_line("sleep 1")
          end do
-         sys_stat=system("rm reactants/tail.out")
-         sys_stat=system("rm products/tail.out")
+         call execute_command_line("rm reactants/tail.out",exitstat=sys_stat)
+         call execute_command_line("rm products/tail.out",exitstat=sys_stat)
       end if
 !
 !    SECOND: Evaluate geometry optimizations and start QMDFF reference calculation
@@ -2015,21 +2015,21 @@ write(*,*)
 !
 !    Convert the name.chk output files of both minimizations 
 !       
-      sys_stat=chdir("reactants")
-      formchk_stat=system("formchk reactants_opt.chk reactants_opt.fchk > formchk.log")
+      call change_dir("reactants",sys_stat)
+      call execute_command_line("formchk reactants_opt.chk reactants_opt.fchk > formchk.log",exitstat=formchk_stat)
       if (formchk_stat .ne. 0) then
          write(*,*) "ERROR! Converting of reactants_opt.chk file failed!"
          call fatal
       end if 
-      sys_stat=chdir("..")
+      call change_dir("..",sys_stat)
       
-      sys_stat=chdir("products")
-      formchk_stat=system("formchk products_opt.chk products_opt.fchk > formchk.log")
+      call change_dir("products",sys_stat)
+      call execute_command_line("formchk products_opt.chk products_opt.fchk > formchk.log",exitstat=formchk_stat)
       if (formchk_stat .ne. 0) then
          write(*,*) "ERROR! Converting of products_opt.chk file failed!"
          call fatal
       end if 
-      sys_stat=chdir("..")
+      call change_dir("..",sys_stat)
 !
 !     Read in both fchk files and get the optimized structures of minima
 !
@@ -2080,9 +2080,9 @@ write(*,*)
 
       do k=1,2
          if (k .eq. 1) then
-            sys_stat=chdir("reactants")
+            call change_dir("reactants",sys_stat)
          else if (k .eq. 2) then
-            sys_stat=chdir("products")
+            call change_dir("products",sys_stat)
          end if
          if (sys_stat .ne. 0) then
             write(*,*) "ERROR! Directory reactants/producs can't be accessed!"
@@ -2131,7 +2131,7 @@ write(*,*)
          write(16,*) 
          WRITE(16,*) "$nbo bndidx $end"
          close(16)
-         sys_stat=chdir("..")
+         call change_dir("..",sys_stat)
       end do
 !
 !     Now start Gaussian Jobs for geoopts 
@@ -2142,32 +2142,32 @@ write(*,*)
 !     First reactants
 !
          write(*,*) "Start QMDFF reference calculation of reactants minimum."
-         sys_stat=chdir("reactants")
+         call change_dir("reactants",sys_stat)
          if (sys_stat .ne. 0) then
             write(*,*) "ERROR! Directory reactants can't be accessed!"
             call fatal
          end if
-         sys_stat=system(trim(link_gaussian)// " reactants_ref.com")
+         call execute_command_line(trim(link_gaussian)// " reactants_ref.com",exitstat=sys_stat)
          if (sys_stat .ne. 0) then
             write(*,*) "ERROR! The Gaussian16 calculation in 'reactants' failed!"
             call fatal
          end if
-         sys_stat=chdir("..")
+         call change_dir("..",sys_stat)
 !
 !     Then products 
 !
          write(*,*) "Start QMDFF reference calculation of products minimum."
-         sys_stat=chdir("products")
+         call change_dir("products",sys_stat)
          if (sys_stat .ne. 0) then
             write(*,*) "ERROR! Directory products can't be accessed!"
             call fatal
          end if
-         sys_stat=system(trim(link_gaussian)// " products_ref.com")          
+         call execute_command_line(trim(link_gaussian)// " products_ref.com",exitstat=sys_stat)
          if (sys_stat .ne. 0) then
             write(*,*) "ERROR! The Gaussian16 calculation in 'products' failed!"
             call fatal
          end if
-         sys_stat=chdir("..")
+         call change_dir("..",sys_stat)
 
       else 
 !
@@ -2177,97 +2177,97 @@ write(*,*)
 !     First reactants
 !
          write(*,*) "Start QMDFF reference calculation of reactants minimum."
-         sys_stat=chdir("reactants")
+         call change_dir("reactants",sys_stat)
          if (sys_stat .ne. 0) then
             write(*,*) "ERROR! Directory reactants can't be accessed!"
             call fatal
          end if
-         sys_stat=system(trim(link_gaussian)// " reactants_ref.com &")
+         call execute_command_line(trim(link_gaussian)// " reactants_ref.com &",exitstat=sys_stat)
          if (sys_stat .ne. 0) then
             write(*,*) "ERROR! The Gaussian16 calculation in 'reactants' failed!"
             call fatal
          end if
-         sys_stat=chdir("..")
+         call change_dir("..",sys_stat)
 !
 !     Then products 
 !
          write(*,*) "Start QMDFF reference calculation of products minimum."
-         sys_stat=chdir("products")
+         call change_dir("products",sys_stat)
          if (sys_stat .ne. 0) then
             write(*,*) "ERROR! Directory products can't be accessed!"
             call fatal
          end if
-         sys_stat=system(trim(link_gaussian)// " products_ref.com &")
+         call execute_command_line(trim(link_gaussian)// " products_ref.com &",exitstat=sys_stat)
          if (sys_stat .ne. 0) then
             write(*,*) "ERROR! The Gaussian16 calculation in 'products' failed!"
             call fatal
          end if
-         sys_stat=chdir("..")
+         call change_dir("..",sys_stat)
 !
 !     Now test each second, if the calculations are finished (then, the last line of the 
 !     name.log file begins with 'Normal termination of Gaussian')
 ! 
          geo_reactants=0
          geo_products=0
-         call sleep(1)
+         call execute_command_line("sleep 1")
          do 
 !
 !     First reactants
 !
             if (geo_reactants .ne. 1) then
-               sys_stat=chdir("reactants")
+               call change_dir("reactants",sys_stat)
                if (sys_stat .ne. 0) then
                   write(*,*) "ERROR! Directory reactants can't be accessed!"
                   call fatal
                end if
-               sys_stat=system("tail -1 reactants_ref.log > tail.out &")
-               sys_stat=system("sleep 0.1")
+               call execute_command_line("tail -1 reactants_ref.log > tail.out &",exitstat=sys_stat)
+               call execute_command_line("sleep 0.1",exitstat=sys_stat)
                open (unit=16,file="tail.out") 
                read(16,'(a)',iostat=readstat) a80
                if (readstat .eq. 0) then
                   if (index(a80,'Normal termination of Gaussian') .ne. 0) then    
                      geo_reactants=1
                      write(*,*) "QMDFF reference calculation of reactants minimum finished!"
-                     call system("touch calc_done")
+                     call execute_command_line("touch calc_done")
                   else if (index(a80,'File lengths (MBytes)') .ne. 0) then
                      write(*,*) "ERROR! The QMDFF reference calculation of the reactants minimum failed!"
                      call fatal
                   end if
                end if
                close(16)
-               sys_stat=chdir("..")
+               call change_dir("..",sys_stat)
             end if
 !
 !     Then products 
 !
             if (geo_products .ne. 1) then
-               sys_stat=chdir("products")
+               call change_dir("products",sys_stat)
                if (sys_stat .ne. 0) then
                   write(*,*) "ERROR! Directory products can't be accessed!"
                   call fatal
                end if
-               sys_stat=system("tail -1 products_ref.log > tail.out &")
-               sys_stat=system("sleep 0.1")
+               call execute_command_line("tail -1 products_ref.log > tail.out &",exitstat=sys_stat)
+               call execute_command_line("sleep 0.1",exitstat=sys_stat)
                open (unit=16,file="tail.out")
                read(16,'(a)',iostat=readstat) a80
                if (readstat .eq. 0) then
                   if (index(a80,'Normal termination of Gaussian') .ne. 0) then       
                      geo_products=1
                      write(*,*) "QMDFF reference calculation of products minimum finished!"
-                     call system("touch calc_done")
+                     call execute_command_line("touch calc_done")
                   else if (index(a80,'File lengths (MBytes)') .ne. 0) then
                      write(*,*) "ERROR! The QMDFF reference calculation of the products minimum failed!"
                      call fatal
                   end if
                end if
                close(16)
-               sys_stat=chdir("..")
+               call change_dir("..",sys_stat)
                end if
             if ((geo_reactants .eq. 1) .and. (geo_products .eq. 1)) exit
-            call sleep(1)
+            call execute_command_line("sleep 1")
          end do
-         sys_stat=system("rm reactants/tail.out")
-         sys_stat=system("rm products/tail.out")
+         call execute_command_line("rm reactants/tail.out",exitstat=sys_stat)
+         call execute_command_line("rm products/tail.out",exitstat=sys_stat)
       end if
 !
 !     For later informations, write out xyz files with structures of reactants and products
@@ -2292,9 +2292,9 @@ write(*,*)
 !
       do k=1,2
          if (k .eq. 1) then
-            sys_stat=chdir("reactants")
+            call change_dir("reactants",sys_stat)
          else if (k .eq. 2) then
-            sys_stat=chdir("products")
+            call change_dir("products",sys_stat)
          end if
          if (sys_stat .ne. 0) then
             write(*,*) "ERROR! Directory reactants/producs can't be accessed!"
@@ -2332,7 +2332,7 @@ write(*,*)
          write(16,*) "    Print[ P_Hirshfeld ] 1"
          write(16,*) "end"
          close(16)
-         sys_stat=chdir("..")
+         call change_dir("..",sys_stat)
       end do
 !
 !     Now start orca Jobs for geoopts 
@@ -2343,32 +2343,32 @@ write(*,*)
 !     First reactants
 !
          write(*,*) "Start QMDFF reference calculation of reactants minimum."
-         sys_stat=chdir("reactants")
+         call change_dir("reactants",sys_stat)
          if (sys_stat .ne. 0) then
             write(*,*) "ERROR! Directory reactants can't be accessed!"
             call fatal
          end if
-         sys_stat=system(trim(link_orca)// " reactants.inp > reactants.log")
+         call execute_command_line(trim(link_orca)// " reactants.inp > reactants.log",exitstat=sys_stat)
          if (sys_stat .ne. 0) then
             write(*,*) "ERROR! The orca5 calculation in 'reactants' failed!"
             call fatal
          end if
-         sys_stat=chdir("..")
+         call change_dir("..",sys_stat)
 !
 !     Then products 
 !
          write(*,*) "Start QMDFF reference calculation of products minimum."
-         sys_stat=chdir("products")
+         call change_dir("products",sys_stat)
          if (sys_stat .ne. 0) then
             write(*,*) "ERROR! Directory products can't be accessed!"
             call fatal
          end if
-         sys_stat=system(trim(link_orca)// " products.inp > products.log")
+         call execute_command_line(trim(link_orca)// " products.inp > products.log",exitstat=sys_stat)
          if (sys_stat .ne. 0) then
             write(*,*) "ERROR! The orca5 calculation in 'products' failed!"
             call fatal
          end if
-         sys_stat=chdir("..")
+         call change_dir("..",sys_stat)
 
       else
 !
@@ -2378,57 +2378,57 @@ write(*,*)
 !     First reactants
 !
          write(*,*) "Start QMDFF reference calculation of reactants minimum."
-         sys_stat=chdir("reactants")
+         call change_dir("reactants",sys_stat)
          if (sys_stat .ne. 0) then
             write(*,*) "ERROR! Directory reactants can't be accessed!"
             call fatal
          end if
-         sys_stat=system(trim(link_orca)// " reactants.inp > reactants.log &")
+         call execute_command_line(trim(link_orca)// " reactants.inp > reactants.log &",exitstat=sys_stat)
          if (sys_stat .ne. 0) then
             write(*,*) "ERROR! The orca5 calculation in 'reactants' failed!"
             call fatal
          end if
-         sys_stat=chdir("..")
+         call change_dir("..",sys_stat)
 !
 !     Then products 
 !
          write(*,*) "Start QMDFF reference calculation of products minimum."
-         sys_stat=chdir("products")
+         call change_dir("products",sys_stat)
          if (sys_stat .ne. 0) then
             write(*,*) "ERROR! Directory products can't be accessed!"
             call fatal
          end if
-         sys_stat=system(trim(link_orca)// " products.inp > products.log &")
+         call execute_command_line(trim(link_orca)// " products.inp > products.log &",exitstat=sys_stat)
          if (sys_stat .ne. 0) then
             write(*,*) "ERROR! The orca5 calculation in 'products' failed!"
             call fatal
          end if
-         sys_stat=chdir("..")
+         call change_dir("..",sys_stat)
 !
 !     Now test each second, if the calculations are finished (then, the last line of the 
 !     name.log file begins with 'Normal termination of Gaussian')
 ! 
          geo_reactants=0
          geo_products=0
-         call sleep(1)
+         call execute_command_line("sleep 1")
          do
 !
 !     First reactants
 !
             if (geo_reactants .ne. 1) then
-               sys_stat=chdir("reactants")
+               call change_dir("reactants",sys_stat)
                if (sys_stat .ne. 0) then
                   write(*,*) "ERROR! Directory reactants can't be accessed!"
                   call fatal
                end if
-               sys_stat=system("tail -2 reactants.log > tail.out &")
-               sys_stat=system("sleep 0.1")
+               call execute_command_line("tail -2 reactants.log > tail.out &",exitstat=sys_stat)
+               call execute_command_line("sleep 0.1",exitstat=sys_stat)
                open (unit=16,file="tail.out")
                read(16,'(a)',iostat=readstat) a80
                if (readstat .eq. 0) then
                   if (index(a80,'****ORCA TERMINATED NORMALLY****') .ne. 0) then
                      geo_reactants=1 
-                     call system("touch calc_done")
+                     call execute_command_line("touch calc_done")
                      write(*,*) "QMDFF reference calculation of reactants minimum finished!"
                   else if ((index(a80,'ERROR') .ne. 0) .or. (index(a80,'error') .ne. 0) .or. &
                       &  (index(a80,'Aborting the run') .ne. 0)) then
@@ -2437,25 +2437,25 @@ write(*,*)
                   end if
                end if
                close(16)
-               sys_stat=chdir("..")
+               call change_dir("..",sys_stat)
             end if
 !
 !     Then products 
 !
             if (geo_products .ne. 1) then
-               sys_stat=chdir("products")
+               call change_dir("products",sys_stat)
                if (sys_stat .ne. 0) then
                   write(*,*) "ERROR! Directory products can't be accessed!"
                   call fatal
                end if
-               sys_stat=system("tail -2 products.log > tail.out &")
-               sys_stat=system("sleep 0.1")
+               call execute_command_line("tail -2 products.log > tail.out &",exitstat=sys_stat)
+               call execute_command_line("sleep 0.1",exitstat=sys_stat)
                open (unit=16,file="tail.out")
                read(16,'(a)',iostat=readstat) a80
                if (readstat .eq. 0) then
                   if (index(a80,'****ORCA TERMINATED NORMALLY****') .ne. 0) then
                      geo_products=1
-                     call system("touch calc_done")
+                     call execute_command_line("touch calc_done")
                      write(*,*) "QMDFF reference calculation of products minimum finished!"
                   else if ((index(a80,'ERROR') .ne. 0) .or. (index(a80,'error') .ne. 0) .or. & 
                      &   (index(a80,'Aborting the run') .ne. 0)) then
@@ -2464,13 +2464,13 @@ write(*,*)
                   end if
                end if
                close(16)
-               sys_stat=chdir("..")
+               call change_dir("..",sys_stat)
             end if
             if ((geo_reactants .eq. 1) .and. (geo_products .eq. 1)) exit
-            call sleep(1)
+            call execute_command_line("sleep 1")
          end do
-         sys_stat=system("rm reactants/tail.out")
-         sys_stat=system("rm products/tail.out")
+         call execute_command_line("rm reactants/tail.out",exitstat=sys_stat)
+         call execute_command_line("rm products/tail.out",exitstat=sys_stat)
       end if
    end if
 else 
@@ -2496,14 +2496,14 @@ if (ens_extra) then
    ens_products=0.d0
    do k=1,2
       if (k .eq. 1) then
-         sys_stat=chdir("reactants")
+         call change_dir("reactants",sys_stat)
       else if (k .eq. 2) then
-         sys_stat=chdir("products")
+         call change_dir("products",sys_stat)
       end if
       inquire(file="add_ens", exist=exist)
-      if (.not. exist) call system("mkdir add_ens") 
+      if (.not. exist) call execute_command_line("mkdir add_ens") 
      
-      call chdir("add_ens")
+      call change_dir("add_ens",sys_stat)
 
 !
 !     Write orca input file for calculation
@@ -2528,15 +2528,15 @@ if (ens_extra) then
       close(15)
       if (software_gf .eq. "G") then
          if (k .eq. 1) then
-            call system("cp ../reactants_opt.xyz struc.xyz")
+            call execute_command_line("cp ../reactants_opt.xyz struc.xyz")
          else if (k .eq. 2) then
-            call system("cp ../products_opt.xyz struc.xyz")
+            call execute_command_line("cp ../products_opt.xyz struc.xyz")
       end if
       else if (software_gf .eq. "O") then
          if (k .eq. 1) then
-            call system("cp ../reactants.xyz struc.xyz")
+            call execute_command_line("cp ../reactants.xyz struc.xyz")
          else if (k .eq. 2) then
-            call system("cp ../products.xyz struc.xyz")
+            call execute_command_line("cp ../products.xyz struc.xyz")
          end if
       end if
 !
@@ -2553,9 +2553,9 @@ if (ens_extra) then
             write(*,*) "ERROR! The orca calculation in this folder failed!"
             call fatal
          end if
-         sys_stat=system(trim(link_orca)// " orca.inp > orca.out")
+         call execute_command_line(trim(link_orca)// " orca.inp > orca.out",exitstat=sys_stat)
          write(*,*) " --> done!"
-         call system("touch done")
+         call execute_command_line("touch done")
       else 
          if (k .eq. 1) then
             write(*,*) " Energy calculation already done for reactants!"
@@ -2579,8 +2579,8 @@ if (ens_extra) then
 28    continue
       close(16,status='keep')
 
-      call chdir("..")
-      call chdir("..")
+      call change_dir("..",sys_stat)
+      call change_dir("..",sys_stat)
    end do
 end if 
 
@@ -2603,45 +2603,45 @@ write(*,*)
 
 write(*,*) "Start the QMDFF generation by invoking qmdffgen.x ..."
 inquire(file="evb_qmdff", exist=exist)
-if (exist) call system("rm -r evb_qmdff")
-call system("mkdir evb_qmdff")
+if (exist) call execute_command_line("rm -r evb_qmdff")
+call execute_command_line("mkdir evb_qmdff")
 
 if (software_gf .eq. "G") then
-   sys_stat=system("cp reactants/reactants_ref.log evb_qmdff/reactants.log")
+   call execute_command_line("cp reactants/reactants_ref.log evb_qmdff/reactants.log",exitstat=sys_stat)
    if (sys_stat .ne. 0) then
       write(*,*) "ERROR! Copying of reactant reference failed!"
       call fatal
    end if
-   sys_stat=system("cp reactants/reactants_ref.chk evb_qmdff/reactants.chk")
+   call execute_command_line("cp reactants/reactants_ref.chk evb_qmdff/reactants.chk",exitstat=sys_stat)
    if (sys_stat .ne. 0) then
       write(*,*) "ERROR! Copying of reactant reference failed!"
       call fatal
    end if
-   sys_stat=system("cp products/products_ref.log evb_qmdff/products.log") 
+   call execute_command_line("cp products/products_ref.log evb_qmdff/products.log",exitstat=sys_stat)
    if (sys_stat .ne. 0) then
       write(*,*) "ERROR! Copying of products reference failed!"
    end if
-   sys_stat=system("cp products/products_ref.chk evb_qmdff/products.chk")
+   call execute_command_line("cp products/products_ref.chk evb_qmdff/products.chk",exitstat=sys_stat)
    if (sys_stat .ne. 0) then
       write(*,*) "ERROR! Copying of products reference failed!"
       call fatal
    end if
 else if (software_gf .eq. "O") then
-   sys_stat=system("cp reactants/reactants.log evb_qmdff/reactants.out")
+   call execute_command_line("cp reactants/reactants.log evb_qmdff/reactants.out",exitstat=sys_stat)
    if (sys_stat .ne. 0) then
       write(*,*) "ERROR! Copying of reactant reference failed!"
       call fatal
    end if
-   sys_stat=system("cp reactants/reactants.hess evb_qmdff/reactants.hess")
+   call execute_command_line("cp reactants/reactants.hess evb_qmdff/reactants.hess",exitstat=sys_stat)
    if (sys_stat .ne. 0) then
       write(*,*) "ERROR! Copying of reactant reference failed!"
       call fatal
    end if
-   sys_stat=system("cp products/products.log evb_qmdff/products.out")
+   call execute_command_line("cp products/products.log evb_qmdff/products.out",exitstat=sys_stat)
    if (sys_stat .ne. 0) then
       write(*,*) "ERROR! Copying of products reference failed!"
    end if
-   sys_stat=system("cp products/products.hess evb_qmdff/products.hess")
+   call execute_command_line("cp products/products.hess evb_qmdff/products.hess",exitstat=sys_stat)
    if (sys_stat .ne. 0) then
       write(*,*) "ERROR! Copying of products reference failed!"
       call fatal
@@ -2655,7 +2655,7 @@ close(15)
 !
 !     Invoke qmdffgen.x to generate the QMDFFs
 !
-sys_stat=chdir("evb_qmdff")
+call change_dir("evb_qmdff",sys_stat)
 !
 !     If an additional level of theory was used for calculation of energies, write the 
 !     energies to the file that tells QMDFFGEN to activate the correction and read 
@@ -2664,7 +2664,7 @@ sys_stat=chdir("evb_qmdff")
 !     Remove the file before, for the case that no correction shall be applied
 !
 inquire(file="min_energies.dat", exist=exist)
-if (exist) call system("rm min_energies.dat")
+if (exist) call execute_command_line("rm min_energies.dat")
 
 if (ens_extra) then
    open(unit=16,file="min_energies.dat",status="new")
@@ -2673,13 +2673,13 @@ if (ens_extra) then
    close(16) 
 end if 
 
-sys_stat=system(trim(link_qmdffgen) // " qmdffgen.key > qmdffgen.log")
+call execute_command_line(trim(link_qmdffgen) // " qmdffgen.key > qmdffgen.log",exitstat=sys_stat)
 if (sys_stat .ne. 0) then
    write(*,*) "ERROR! Application of qmdffgen.x failed! Look into qmdff.log!"
    call fatal
 end if
 write(*,*) "QMDFF generation successful!"
-sys_stat=chdir("..")
+call change_dir("..",sys_stat)
 
 !
 !    TASK 4 : CALCULATE TREQ GRADIENT+HESSIAN REFERENCE
@@ -2868,7 +2868,7 @@ write(*,*) " Positions written to rp_ref/rp_points.dat, plot rp_points.gnu to vi
 !     New folder for upfollowing RP-EVB reference data 
 !
 inquire(file="rp_ref", exist=exist)
-if (.not. exist) call system("mkdir rp_ref")
+if (.not. exist) call execute_command_line("mkdir rp_ref")
 !
 !     Write positions of RP-EVB points to file for illustration
 !     Additional file: energies of the IRC 
@@ -2925,14 +2925,14 @@ end do
 !     If Gaussian shall be used for QM reference calculations
 !
 if (software_gf .eq. "G") then
-   sys_stat=chdir("rp_ref")
+   call change_dir("rp_ref",sys_stat)
    if (sys_stat .ne. 0) then
       write(*,*) "ERROR! The folder rp_ref seems to be nonexistent!"
       call fatal
    end if 
    do i=1,n_rp_pts
       inquire(file=adjustl(trim(rp_names(i))), exist=exist)
-      if (.not. exist) call system("mkdir " // adjustl(trim(rp_names(i))))
+      if (.not. exist) call execute_command_line("mkdir " // adjustl(trim(rp_names(i))))
       open(unit=16,file=adjustl(trim(rp_names(i))) // "/gauss.com",status="replace")
       write(16,*) "%chk=gauss.chk"
       if (min_procs .lt. 10) then
@@ -2962,14 +2962,14 @@ if (software_gf .eq. "G") then
       close(16)
    end do
 else if (software_gf .eq. "O") then
-   sys_stat=chdir("rp_ref")
+   call change_dir("rp_ref",sys_stat)
    if (sys_stat .ne. 0) then
       write(*,*) "ERROR! The folder rp_ref seems to be nonexistent!"
       call fatal
    end if
    do i=1,n_rp_pts
       inquire(file=adjustl(trim(rp_names(i))), exist=exist)
-      if (.not. exist) call system("mkdir " // adjustl(trim(rp_names(i))))
+      if (.not. exist) call execute_command_line("mkdir " // adjustl(trim(rp_names(i))))
       open(unit=16,file=adjustl(trim(rp_names(i))) // "/orca.inp",status="replace")
       if (min_procs .gt. 1) then
          if (min_procs .lt. 10) then
@@ -3039,10 +3039,10 @@ if (software_gf .eq. "G") then
 !
    
       do j=1,ncalcs_round 
-         sys_stat=chdir(adjustl(trim(rp_names((i-1)*nprocs_tot/rp_procs+j))))
+         call change_dir(adjustl(trim(rp_names((i-1)*nprocs_tot/rp_procs+j))),sys_stat)
          inquire(file="done", exist=exist)
          if (.not. exist) then
-            sys_stat=system(trim(link_gaussian)// " gauss.com &")
+            call execute_command_line(trim(link_gaussian)// " gauss.com &",exitstat=sys_stat)
             write(*,'(a,i3)') " Reference calculation stated for RP-EVB point ",&
                       & (i-1)*nprocs_tot/rp_procs+j
             if (sys_stat .ne. 0) then
@@ -3054,7 +3054,7 @@ if (software_gf .eq. "G") then
             write(*,'(a,i3)') " Reference calculation already done for RP-EVB point ",&
                  & (i-1)*nprocs_tot/rp_procs+j
          end if
-         sys_stat=chdir("..")
+         call change_dir("..",sys_stat)
       end do
 !
 !     Check if all are finished 
@@ -3063,9 +3063,9 @@ if (software_gf .eq. "G") then
       round_done=0
       do 
          do j=1,ncalcs_round 
-            sys_stat=chdir(adjustl(trim(rp_names((i-1)*nprocs_tot/rp_procs+j))))
-            sys_stat=system("tail -1 gauss.log > tail.out &")
-            sys_stat=system("sleep 0.1")
+            call change_dir(adjustl(trim(rp_names((i-1)*nprocs_tot/rp_procs+j))),sys_stat)
+            call execute_command_line("tail -1 gauss.log > tail.out &",exitstat=sys_stat)
+            call execute_command_line("sleep 0.1",exitstat=sys_stat)
             open (unit=16,file="tail.out")
             read(16,'(a)',iostat=readstat) a80
             if (readstat .eq. 0) then
@@ -3073,7 +3073,7 @@ if (software_gf .eq. "G") then
                   if (round_done(j) .eq. 0) then
                      write(*,*) " Finished reference calculation for RP-EVB point ",&
                            & (i-1)*nprocs_tot/rp_procs+j
-                     call system(" touch done")
+                     call execute_command_line(" touch done")
                   end if
                   round_done(j)=1
                   write(*,*) "ERROR! The QMDFF reference calculation for RP-EVB point ",&
@@ -3082,7 +3082,7 @@ if (software_gf .eq. "G") then
                end if
             end if
             close(16)
-            sys_stat=chdir("..")
+            call change_dir("..",sys_stat)
          end do
 !
 !     If all actual calculations are finished, all stata are 1 (sum=N)
@@ -3114,10 +3114,10 @@ else if (software_gf .eq. "O") then
 !
    
       do j=1,ncalcs_round
-         sys_stat=chdir(adjustl(trim(rp_names((i-1)*nprocs_tot/rp_procs+j))))
+         call change_dir(adjustl(trim(rp_names((i-1)*nprocs_tot/rp_procs+j))),sys_stat)
          inquire(file="done", exist=exist)
          if (.not. exist) then
-            sys_stat=system(trim(link_orca)// " orca.inp > orca.log &")
+            call execute_command_line(trim(link_orca)// " orca.inp > orca.log &",exitstat=sys_stat)
             write(*,'(a,i3)') " Reference calculation stated for RP-EVB point ",&
                       & (i-1)*nprocs_tot/rp_procs+j
             if (sys_stat .ne. 0) then
@@ -3129,7 +3129,7 @@ else if (software_gf .eq. "O") then
             write(*,'(a,i3)') " Reference calculation already done for RP-EVB point ",&
                  & (i-1)*nprocs_tot/rp_procs+j
          end if
-         sys_stat=chdir("..")
+         call change_dir("..",sys_stat)
       end do
 !
 !     Check if all are finished 
@@ -3138,9 +3138,9 @@ else if (software_gf .eq. "O") then
       round_done=0
       do
          do j=1,ncalcs_round
-            sys_stat=chdir(adjustl(trim(rp_names((i-1)*nprocs_tot/rp_procs+j))))
-            sys_stat=system("tail -2 orca.log > tail.out &")
-            sys_stat=system("sleep 0.1")
+            call change_dir(adjustl(trim(rp_names((i-1)*nprocs_tot/rp_procs+j))),sys_stat)
+            call execute_command_line("tail -2 orca.log > tail.out &",exitstat=sys_stat)
+            call execute_command_line("sleep 0.1",exitstat=sys_stat)
             open (unit=16,file="tail.out")
             read(16,'(a)',iostat=readstat) a80
             if (readstat .eq. 0) then
@@ -3148,7 +3148,7 @@ else if (software_gf .eq. "O") then
                   if (round_done(j) .eq. 0) then
                      write(*,*) " Finished reference calculation for RP-EVB point ",&
                            & (i-1)*nprocs_tot/rp_procs+j
-                     call system(" touch done")
+                     call execute_command_line(" touch done")
                   end if
                   round_done(j)=1
                else if ((index(a80,'ERROR') .ne. 0) .or. (index(a80,'error') .ne. 0) .or. &
@@ -3160,7 +3160,7 @@ else if (software_gf .eq. "O") then
                end if
             end if
             close(16)
-            sys_stat=chdir("..")
+            call change_dir("..",sys_stat)
          end do
 !
 !     If all actual calculations are finished, all stata are 1 (sum=N)
@@ -3184,10 +3184,10 @@ call system_clock(time_int(5))
 !     calculations in this folder 
 !
 if (ens_extra) then
-   call chdir("..")
+   call change_dir("..",sys_stat)
    inquire(file="add_ens", exist=exist)
-   if (.not. exist) call system("mkdir add_ens")
-   call chdir("add_ens")
+   if (.not. exist) call execute_command_line("mkdir add_ens")
+   call change_dir("add_ens",sys_stat)
  
    write(*,*)
    write(*,*) "---- TASK 4-B: Calculate separate energy data for TREQ  ----------"
@@ -3220,8 +3220,8 @@ if (ens_extra) then
          njobs_round=irc_num/nrounds
       end if
       inquire(file=trim(adum), exist=exist)
-      if (.not. exist) call system("mkdir "//trim(adum))
-      call chdir(trim(adum))
+      if (.not. exist) call execute_command_line("mkdir "//trim(adum))
+      call change_dir(trim(adum),sys_stat)
       write(*,'(a,i2,a,i5,a,i5,a)') " Write input for calculation part ",i, &
                  " (structures ",njobs_done," to ",njobs_done+njobs_round-1,")"
 !
@@ -3262,7 +3262,7 @@ if (ens_extra) then
 !
 !     Go into next loop and increment upper border...
 !
-      call chdir("..")
+      call change_dir("..",sys_stat)
       njobs_done=njobs_done+njobs_round
 
       write(*,*) " --> done..."
@@ -3277,10 +3277,10 @@ if (ens_extra) then
       else
          write(adum,'(a,i2)') "round",i
       end if
-      sys_stat=chdir(adjustl(trim(adum)))
+      call change_dir(adjustl(trim(adum)),sys_stat)
       inquire(file="done", exist=exist)
       if (.not. exist) then
-         sys_stat=system(trim(link_orca)// " orca.inp > orca.out &")
+         call execute_command_line(trim(link_orca)// " orca.inp > orca.out &",exitstat=sys_stat)
          write(*,'(a,i3)') " Extra energy reference calculation started for part ",i
          if (sys_stat .ne. 0) then
             write(*,*) "ERROR! The orca calculation in folder ",trim(adum)," failed!"
@@ -3289,7 +3289,7 @@ if (ens_extra) then
       else
          write(*,'(a,i3)') " Extra energy reference calculation already done for part ",i
       end if
-      sys_stat=chdir("..")
+      call change_dir("..",sys_stat)
    end do
 
 !
@@ -3305,16 +3305,16 @@ if (ens_extra) then
          else
             write(adum,'(a,i2)') "round",j
          end if
-         sys_stat=chdir(adjustl(trim(adum)))
-         sys_stat=system("tail -1 orca.out > tail.out &")
-         sys_stat=system("sleep 0.1")
+         call change_dir(adjustl(trim(adum)),sys_stat)
+         call execute_command_line("tail -1 orca.out > tail.out &",exitstat=sys_stat)
+         call execute_command_line("sleep 0.1",exitstat=sys_stat)
          open (unit=16,file="tail.out")
          read(16,'(a)',iostat=readstat) a80
          if (readstat .eq. 0) then
             if (index(a80,'TOTAL RUN TIME: ') .ne. 0) then
                if (round_done(j) .eq. 0) then
                   write(*,'(a,i3)') " Finished extra energy calculation for part ",j
-                  call system(" touch done")
+                  call execute_command_line(" touch done")
                end if
                round_done(j)=1
             else if (index(a80,'File lengths (MBytes)') .ne. 0) then
@@ -3323,7 +3323,7 @@ if (ens_extra) then
             end if
          end if
          close(16)
-         sys_stat=chdir("..")
+         call change_dir("..",sys_stat)
       end do
 !
 !     If all actual calculations are finished, all stata are 1 (sum=N)
@@ -3333,19 +3333,19 @@ if (ens_extra) then
    end do
    if (allocated(round_done)) deallocate(round_done)
 
-   call chdir("..")
-   call chdir("rp_ref")
+   call change_dir("..",sys_stat)
+   call change_dir("rp_ref",sys_stat)
 end if
 !
 !     TASK 5-B : READ IN EXTRA ENERGY REFERENCES
 !
 if (ens_extra) then
-   sys_stat=chdir("..")
+   call change_dir("..",sys_stat)
    write(*,*)
    write(*,*) "---- TASK 5-B: Read in the extra energy data for the IRC  ----------"
    write(*,*)
  
-   sys_stat=chdir('add_ens')
+   call change_dir('add_ens',sys_stat)
    njobs_done=1
 
    do i=1,nrounds
@@ -3366,10 +3366,10 @@ if (ens_extra) then
 !     If only one job will be done in this round, read in directly from orca.out file,
 !     else, read in from the orca.xyzact file 
 !
-      call chdir(trim(adum))
+      call change_dir(trim(adum),sys_stat)
       write(*,'(a,i2,a,i5,a,i5,a)') " Read in extra reference energies for part ",i, &
                 " (structures ",njobs_done," to ",njobs_done+njobs_round-1,")"
-      call system("pwd")
+      call execute_command_line("pwd")
       if (njobs_round .gt. 1) then
          open(unit=15,file="orca.xyzact.dat",status="old",iostat=readstat)
          if (readstat .ne. 0) then
@@ -3396,7 +3396,7 @@ if (ens_extra) then
 !
 !     Go into next loop and increment upper border...
 !
-      call chdir("..")
+      call change_dir("..",sys_stat)
       njobs_done=njobs_done+njobs_round
 
       write(*,*) " --> done..."
@@ -3404,7 +3404,7 @@ if (ens_extra) then
 !
 !     Rewrite the file(s) for the IRC energies!
 !
-   call chdir('..')
+   call change_dir('..',sys_stat)
    open(unit=17,file="mep_irc/irc_ens.dat",status="replace")
    do i=1,irc_num
       write(17,*) irc_energies(i)
@@ -3417,7 +3417,7 @@ if (ens_extra) then
    end do
    close(17)
 
-   sys_stat=chdir("rp_ref")
+   call change_dir("rp_ref",sys_stat)
 end if
 
 !
@@ -3451,7 +3451,7 @@ write(15,*)
 !     Generate file header and headers for single point sections 
 !
 do i=1,n_rp_pts
-   sys_stat=chdir(adjustl(trim(rp_names(i))))
+   call change_dir(adjustl(trim(rp_names(i))),sys_stat)
    if (sys_stat .ne. 0) then
       write(*,*) "ERROR! Folder ",adjustl(trim(rp_names(i))),"seems to be nonexistent!" 
       call fatal
@@ -3524,7 +3524,7 @@ do i=1,n_rp_pts
 !
 !    First execute the formchk command in order to get the formatted output
 ! 
-      formchk_stat=system("formchk gauss.chk gauss.fchk > formchk.log")
+      call execute_command_line("formchk gauss.chk gauss.fchk > formchk.log",exitstat=formchk_stat)
       if (formchk_stat .ne. 0) then
          write(*,*) "ERROR! The formchk command was not successful!"
          call fatal
@@ -3708,7 +3708,7 @@ do i=1,n_rp_pts
 
 
    write(*,*) " --> done..."
-   sys_stat=chdir("..")
+   call change_dir("..",sys_stat)
 end do
 
 
@@ -3722,15 +3722,15 @@ call system_clock(time_int(6))
 write(*,*)
 write(*,*) "---- TASK 6: Generate input folder for dynamic calculations  ----------"
 write(*,*)
-sys_stat=chdir("..")
+call change_dir("..",sys_stat)
 inquire(file="rpmd", exist=exist)
-if (.not. exist) sys_stat=system("mkdir calc_rate")
+if (.not. exist) call execute_command_line("mkdir calc_rate",exitstat=sys_stat)
 
 !
 !     First, read in the QMDFFs, from their arrays informations about 
 !     fragments and bonds will be extracted 
 !
-sys_stat=chdir("evb_qmdff")
+call change_dir("evb_qmdff",sys_stat)
 call prepare ("reactants.qmdff","products.qmdff","dummy",2)
 ! 
 !     For later usage: read in the qmdff energies!
@@ -4095,8 +4095,8 @@ else
    call fatal
 end if
 
-sys_stat=chdir("..")
-sys_stat=chdir("calc_rate")
+call change_dir("..",sys_stat)
+call change_dir("calc_rate",sys_stat)
 !
 !     Generate input folders for RPMD calculations and generate needed 
 !     input files (copy structure/energy info and write caracal.key file)
@@ -4119,8 +4119,8 @@ do i=1,temp_num
       if (k .eq. 1) then
          write(adum,'(a,a)') adjustl(trim(adum)),"K"
          inquire(file=adjustl(trim(adum)), exist=exist)
-         if (.not. exist) sys_stat=system("mkdir " // adjustl(trim(adum))) 
-         call chdir(adjustl(trim(adum)))
+         if (.not. exist) call execute_command_line("mkdir " // adjustl(trim(adum)),exitstat=sys_stat)
+         call change_dir(adjustl(trim(adum)),sys_stat)
       end if
 !
 !     If more than one run shall be started, generate subfolders 
@@ -4132,29 +4132,29 @@ do i=1,temp_num
             write(adum2,'(a,i1)') "run",k
          end if
          inquire(file=adjustl(trim(adum2)), exist=exist)
-         if (.not. exist) sys_stat=system("mkdir " // adjustl(trim(adum2)))
-         call chdir(adjustl(trim(adum2)))
+         if (.not. exist) call execute_command_line("mkdir " // adjustl(trim(adum2)),exitstat=sys_stat)
+         call change_dir(adjustl(trim(adum2)),sys_stat)
       end if
 !
 !     Copy input data to file 
 !
       if (kt_avg .eq. 1) then
-         call system("cp ../../rp_ref/grad_hess.dat .")
-         call system("cp ../../evb_qmdff/reactants.qmdff .")
-         call system("cp ../../evb_qmdff/products.qmdff .")
-         call system("cp ../../mep_irc/irc.xyz .")
-         call system("cp ../../mep_irc/irc_ens.dat .")
+         call execute_command_line("cp ../../rp_ref/grad_hess.dat .")
+         call execute_command_line("cp ../../evb_qmdff/reactants.qmdff .")
+         call execute_command_line("cp ../../evb_qmdff/products.qmdff .")
+         call execute_command_line("cp ../../mep_irc/irc.xyz .")
+         call execute_command_line("cp ../../mep_irc/irc_ens.dat .")
          if (manual_ints) then
-            call system("cp ../../" // trim(coord_file) // " coord_def.inp")
+            call execute_command_line("cp ../../" // trim(coord_file) // " coord_def.inp")
          end if
       else 
-         call system("cp ../../../rp_ref/grad_hess.dat .")
-         call system("cp ../../../evb_qmdff/reactants.qmdff .")
-         call system("cp ../../../evb_qmdff/products.qmdff .")
-         call system("cp ../../../mep_irc/irc.xyz .")
-         call system("cp ../../../mep_irc/irc_ens.dat .")
+         call execute_command_line("cp ../../../rp_ref/grad_hess.dat .")
+         call execute_command_line("cp ../../../evb_qmdff/reactants.qmdff .")
+         call execute_command_line("cp ../../../evb_qmdff/products.qmdff .")
+         call execute_command_line("cp ../../../mep_irc/irc.xyz .")
+         call execute_command_line("cp ../../../mep_irc/irc_ens.dat .")
          if (manual_ints) then
-            call system("cp ../../../" // trim(coord_file) // " coord_def.inp")
+            call execute_command_line("cp ../../../" // trim(coord_file) // " coord_def.inp")
          end if
       end if
 !
@@ -4349,10 +4349,10 @@ do i=1,temp_num
       write(15,'(a,f14.7)') "    rpmd_en_tol",energy_tol
       close(15)
       if (kt_avg .gt. 1) then
-         call chdir("..")
+         call change_dir("..",sys_stat)
       end if  
    end do
-   call chdir("..")
+   call change_dir("..",sys_stat)
 end do
 !
 !     TASK 7 : START k(T) CALCULATIONS FOR ALL TEMPERATURES
@@ -4392,7 +4392,7 @@ do i=1,temp_num
       write(adum,'(i4)') temps(i)
    end if
    write(adum,'(a,a)') adjustl(trim(adum)),"K"
-   call chdir(adjustl(trim(adum)))
+   call change_dir(adjustl(trim(adum)),sys_stat)
 !
 !    Loop over all subfolders if existent 
 !
@@ -4403,7 +4403,7 @@ do i=1,temp_num
          else
             write(adum2,'(a,i1)') "run",k
          end if
-         call chdir(adjustl(trim(adum2)))
+         call change_dir(adjustl(trim(adum2)),sys_stat)
       end if
 
       inquire(file="done", exist=exist)
@@ -4414,10 +4414,10 @@ do i=1,temp_num
             write(*,'(a,i4,a,i2,a,i2)') " Black box k(T) calculation started for T= ",temps(i), &
                     &" Kelvin! (run ",k," of ",kt_avg,")"
          end if
-         sys_stat=system(trim(link_mpi) // trim(adum_nprocs) // " " &
-                         & //trim(link_rpmd)// " calc_rate.key > calc_rate.log")
+         call execute_command_line(trim(link_mpi) // trim(adum_nprocs) // " " &
+                         & //trim(link_rpmd)// " calc_rate.key > calc_rate.log",exitstat=sys_stat)
          write(*,'(a)') " ---> calculation finished!"
-         call system("touch done")
+         call execute_command_line("touch done")
          if (sys_stat .ne. 0) then
             write(*,'(a,i4,a)') " ERROR! The Black box k(T) calculation at T= ",temps(i)," K failed!"
             call fatal
@@ -4432,10 +4432,10 @@ do i=1,temp_num
          end if
       end if
       if (kt_avg .gt. 1) then
-         sys_stat=chdir("..")
+         call change_dir("..",sys_stat)
       end if
    end do
-   sys_stat=chdir("..")
+   call change_dir("..",sys_stat)
 end do
 !
 !     TASK 8 : EVALUATE THE K(T) CALCULATIONS 
@@ -4483,7 +4483,7 @@ do i=1,temp_num
       write(adum,'(i4)') temps(i)
    end if
    write(adum,'(a,a)') adjustl(trim(adum)),"K"
-   call chdir(adjustl(trim(adum)))
+   call change_dir(adjustl(trim(adum)),sys_stat)
    rates_mol(i,:)=0.d0
    rates_molec(i,:)=0.d0
 !
@@ -4497,7 +4497,7 @@ do i=1,temp_num
          else
             write(adum2,'(a,i1)') "run",k
          end if
-         call chdir(adjustl(trim(adum2)))
+         call change_dir(adjustl(trim(adum2)),sys_stat)
       end if
 !
 !     For the first calculation, copy the written file qmdff_ref.dat
@@ -4507,7 +4507,7 @@ do i=1,temp_num
       if ((i .eq. 1) .and. (k .eq. 1)) then
          write(*,*) "INFO: file qmdff_ref.dat was copied to mep_irc folder."
          write(*,*) " this file contains plots of QMDFF single energies!"
-         call system("cp qmdff_ref.dat ../../../mep_irc")
+         call execute_command_line("cp qmdff_ref.dat ../../../mep_irc")
       end if
 !
 !     Open the qmdff.log output and search for the obtained 
@@ -4543,10 +4543,10 @@ do i=1,temp_num
       end if
       close(16)
       if (kt_avg .gt. 1) then
-         call chdir("..")
+         call change_dir("..",sys_stat)
       end if
    end do
-   call chdir("..")
+   call change_dir("..",sys_stat)
 end do
 if (kt_avg .gt. 1) then
 !
@@ -4723,7 +4723,7 @@ write(*,*) "CARACAL has successfully finished all tasks!"
 write(*,*) "Look into the results folders for more details and plots."
 write(*,*) 
 
-sys_stat=chdir("..")
+call change_dir("..",sys_stat)
 end program black_box
 
     

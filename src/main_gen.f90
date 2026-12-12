@@ -312,7 +312,7 @@ else if (software .eq. "V") then
    hname=fname
    hex=.true.
 end if
-if (.not.codetest) call system('rm -f solvent')
+if (.not.codetest) call execute_command_line('rm -f solvent')
 !
 !     Get the Hirshfeld charges from input and calculate 
 !     the needed CM5 charges with them

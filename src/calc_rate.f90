@@ -118,6 +118,7 @@ real(kind=8)::xi_real  ! the actual sampled xi value in the verlet algorithm
 integer::n_all ! total number of sampling windows
 character(len=50)::temp_name,bead_name
 character(len=50)::foldername,subfname,subsubfname
+integer::dir_stat  ! exit status of change_dir (not checked)
 logical::oldfolder,dont_del,dont_equi,dont_umbr
 real(kind=8),dimension(:),allocatable::xi_wins ! auxiliary array for all xi ref values
 integer::idum,num_remain   ! continue calculations
@@ -621,7 +622,7 @@ if (call_ext) then
 
    inquire(file="rank"//rank_char, exist=dont_del)
    if (.not. dont_del) then
-      call system("mkdir rank"//trim(rank_char))
+      call execute_command_line("mkdir rank"//trim(rank_char))
    end if
 end if
 
@@ -758,8 +759,8 @@ if (oldfolder) then
    inquire(file=trim(foldername)//"/current_calc", exist=dont_del)
    if (.not. dont_del) then
       if (rank .eq. 0) then
-         call system("rm -r "// foldername)
-         call system ("mkdir "//foldername)
+         call execute_command_line("rm -r "// foldername)
+         call execute_command_line("mkdir "//foldername)
       end if
    else
       if (rank .eq. 0) then 
@@ -774,18 +775,18 @@ if (oldfolder) then
    end if
 else 
    if (rank .eq. 0) then
-      call system ("mkdir "//foldername)
+      call execute_command_line("mkdir "//foldername)
    end if
 end if
 call mpi_barrier(mpi_comm_world,impi_error)
 
-call chdir(foldername)
+call change_dir(foldername,dir_stat)
 
 !
 !     signalize that the calculation is under way: If it is canceled before
 !     the resulting folder won´t be erased!
 !
-call system ("touch current_calc") 
+call execute_command_line("touch current_calc") 
 !
 !     If an external PES shall be used, generate a folder for each MPI rank such that
 !     no problems with collisions occur
@@ -806,7 +807,7 @@ if (call_ext) then
 
    inquire(file="rank"//rank_char, exist=dont_del)
    if (.not. dont_del) then
-      call system("mkdir rank"//trim(rank_char))
+      call execute_command_line("mkdir rank"//trim(rank_char))
    end if
 end if
 !
@@ -1179,7 +1180,7 @@ if ((.not. dont_equi) .and. (rank .eq. 0)) then
 !
    deallocate(struc_equi,xi_wins)
 
-   call system("touch start_finished")
+   call execute_command_line("touch start_finished")
    write(15,*) "----------------------------------------------"
    write(15,*) "Starting structure generation finished!"
    write(*,*) "----------------------------------------------"
@@ -1338,14 +1339,14 @@ if (.not. dont_umbr) then
 !
       if (print_samp) then
          inquire(file="traj_samp",exist=exist)
-         if (.not. exist) call system("mkdir traj_samp")
+         if (.not. exist) call execute_command_line("mkdir traj_samp")
       end if
       inquire(file="statistics", exist=exist) 
    !   if (exist) call system("rm -r statistics")
-      if (.not. exist) call system("mkdir statistics")
+      if (.not. exist) call execute_command_line("mkdir statistics")
       inquire(file="xi_distributions", exist=exist)
    !   if (exist) call system("rm -r xi_distributions")
-      if (.not. exist)  call system("mkdir xi_distributions")
+      if (.not. exist)  call execute_command_line("mkdir xi_distributions")
    end if
  
    allocate(struc_equi(n_all,3,natoms))
@@ -1826,7 +1827,7 @@ if (.not. dont_umbr) then
 !
    deallocate(struc_equi)
    call mpi_barrier(mpi_comm_world,ierr)
-   call system("touch sampling_finished")
+   call execute_command_line("touch sampling_finished")
 else
 !
 !     Skip the section if sampling was made before
@@ -1859,17 +1860,17 @@ if (print_samp) then
 !     Concatenate all single print_samp and print_samp_xi files into the usual 
 !      global files for all umbrella windows
 !  
-      call system("touch traj_samp_xi.dat")
+      call execute_command_line("touch traj_samp_xi.dat")
       if (coord_vasp) then
-         call system("touch XDATCAR_samp")
+         call execute_command_line("touch XDATCAR_samp")
       else
-         call system("touch traj_samp.xyz")
+         call execute_command_line("touch traj_samp.xyz")
       end if
-      call system("rm traj_samp_xi.dat")
+      call execute_command_line("rm traj_samp_xi.dat")
       if (coord_vasp) then
-         call system("rm traj_samp.xyz")
+         call execute_command_line("rm traj_samp.xyz")
       else 
-         call system("rm XDATCAR_samp")
+         call execute_command_line("rm XDATCAR_samp")
       end if
 
       do i=1,n_all-1
@@ -1880,18 +1881,18 @@ if (print_samp) then
             write(subfname,"(f6.4)") xi_val
          end if
          if (xi_val .lt. 0.0d0) then
-            call system("cat traj_samp/traj_samp_xi_-"//subfname//" >> traj_samp_xi.dat")
+            call execute_command_line("cat traj_samp/traj_samp_xi_-"//subfname//" >> traj_samp_xi.dat")
             if (coord_vasp) then
-               call system("cat traj_samp/XDATCAR_samp_-"//subfname//" >> XDATCAR_samp")
+               call execute_command_line("cat traj_samp/XDATCAR_samp_-"//subfname//" >> XDATCAR_samp")
             else
-               call system("cat traj_samp/traj_samp_-"//subfname//" >> traj_samp.xyz")
+               call execute_command_line("cat traj_samp/traj_samp_-"//subfname//" >> traj_samp.xyz")
             end if
          else
-            call system("cat traj_samp/traj_samp_xi_"//subfname//" >> traj_samp_xi.dat")
+            call execute_command_line("cat traj_samp/traj_samp_xi_"//subfname//" >> traj_samp_xi.dat")
             if (coord_vasp) then
-               call system("cat traj_samp/XDATCAR_samp_"//subfname//" >> XDATCAR_samp")
+               call execute_command_line("cat traj_samp/XDATCAR_samp_"//subfname//" >> XDATCAR_samp")
             else
-               call system("cat traj_samp/traj_samp_"//subfname//" >> traj_samp.xyz")
+               call execute_command_line("cat traj_samp/traj_samp_"//subfname//" >> traj_samp.xyz")
             end if
          end if
       end do
@@ -2581,12 +2582,12 @@ if (call_ext) then
 
    inquire(file="rank"//rank_char, exist=dont_del)
    if (dont_del) then
-      call system("rm -r  rank"//trim(rank_char))
+      call execute_command_line("rm -r  rank"//trim(rank_char))
    end if
 end if
 
 
-call chdir("..")
+call change_dir("..",dir_stat)
 call mpi_barrier(mpi_comm_world,ierr)
 
 !
@@ -2604,7 +2605,7 @@ if (call_ext) then
    end if
    inquire(file="rank"//rank_char, exist=dont_del)
    if (dont_del) then
-      call system("rm -r  rank"//trim(rank_char))
+      call execute_command_line("rm -r  rank"//trim(rank_char))
    end if
 end if
 

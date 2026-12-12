@@ -350,3 +350,28 @@ end do
 - Do not conceal failed implementations by deleting
   their commit history.
 
+### 6.5 Git commit attribution
+- Do not add Claude, Anthropic or any other AI model
+  as a co-author in Git commit messages.
+- Never include AI-related Co-Authored-By trailers.
+- Preserve the existing Git author and committer
+  configuration.
+- Identify AI-assisted commits using the [Claude]
+  prefix in the commit message.
+- Document AI-assisted modifications in the private
+  `changelog_ai.txt` file.
+- Before completing a task, verify that the commit
+  message does not contain AI co-author trailers.
+
+## 7. Token-efficient testing
+- Prefer local computational tools and scripts over 
+  LLM-based processing of large datasets.
+- Never read complete trajectory files or large simulation 
+  output files unless strictly necessary.
+- Use Python, grep, awk, or other shell utilities to 
+  extract relevant numerical results.
+- Summarize test results using compact numerical 
+  metrics.
+- Only inspect detailed output when a test fails or 
+  unexpected behavior is detected.
+- Avoid excessive polling of long-running processes.

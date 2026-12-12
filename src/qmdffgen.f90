@@ -448,9 +448,9 @@ if (qmdffnumber .eq. 2) then
       write(*,*) "the end of the *.out files." 
       write(*,*)
       write(sys_line,*) "echo 'FINAL SINGLE POINT ENERGY", en_gauss1,"' >> min1.out"
-      call system(sys_line)
+      call execute_command_line(sys_line)
       write(sys_line,*) "echo 'FINAL SINGLE POINT ENERGY", en_gauss2,"' >> min2.out"
-      call system(sys_line)
+      call execute_command_line(sys_line)
       52 continue
       close(19)
    end if
@@ -541,10 +541,10 @@ else if (software .eq. "G") then
    exist=.false.
    inquire(file=prefix1//".fchk",exist=exist)
    if (exist) then
-      call system("rm "//prefix1//".fchk")
-      call system("sleep 0.2")
+      call execute_command_line("rm "//prefix1//".fchk")
+      call execute_command_line("sleep 0.2")
    end if
-   call system("formchk "//prefix1//".chk "//prefix1//".fchk", fchkstat)
+   call execute_command_line("formchk "//prefix1//".chk "//prefix1//".fchk",exitstat=fchkstat)
    if (fchkstat .ne. 0) then
       write(*,*) "The formchk command couldn´t be executed! Check if all is set correctly!"
       call fatal
@@ -763,10 +763,10 @@ if (qmdffnumber.eq.2 .or. qmdffnumber.eq.3) then
       exist=.false.
       inquire(file=prefix2//".fchk",exist=exist)
       if (exist) then
-         call system("rm "//prefix2//".fchk")
-         call system("sleep 0.2")
+         call execute_command_line("rm "//prefix2//".fchk")
+         call execute_command_line("sleep 0.2")
       end if
-      call system("formchk "//prefix2//".chk "//prefix2//".fchk", fchkstat)
+      call execute_command_line("formchk "//prefix2//".chk "//prefix2//".fchk",exitstat=fchkstat)
       if (fchkstat .ne. 0) then
          write(*,*) "The formchk command couldn´t be executed! Check if all is set correctly!"
          call fatal
