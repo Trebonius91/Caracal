@@ -38,8 +38,8 @@ use evb_mod
 implicit none
 
 
-real(kind=8)::xyz5(3,n),internal(nat6)
 integer::i,n,l
+real(kind=8)::xyz5(3,n),internal(nat6)
 real(kind=8)::x,y,z
 real(kind=8)::ax,ay,az,bx,by,bz,cx,cy,cz,degree
 real(kind=8)::sin_val,cos_val

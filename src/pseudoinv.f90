@@ -40,12 +40,12 @@
 subroutine pseudoinv(matrix,M,N,inverse)
 use evb_mod
 implicit none
-!     The matrix that shall be inverted
-real(kind=8), intent(in) :: matrix(M,N)
 !     First/leading dimension of the matrix
 integer, intent(in) :: M
 !     Second dimension of the matrix
 integer, intent(in) :: N
+!     The matrix that shall be inverted
+real(kind=8), intent(in) :: matrix(M,N)
 !     The pseudoinverse of the matrix (result)
 real(kind=8), intent(out) :: inverse(N,M)
 !     Variables for Lapack routine

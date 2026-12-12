@@ -37,6 +37,7 @@ subroutine optimize_de(energies_qmdff,fileenergy,datapoints,energies_result)
 use evb_mod
 use lm_module
 implicit none
+integer::datapoints  ! number of reference data points
 real(kind=8),dimension(datapoints,2)::energies_qmdff
 real(kind=8),dimension(datapoints)::energies_reference,energies_result
 real(kind=8),dimension(:),allocatable::par_vec  ! vector with optimizable parameters
@@ -50,7 +51,7 @@ logical::bad_run    ! decides, if a levenberg marquardt run should be broken off
 real(kind=8)::glob_chi
 integer::msls_step,p
 character(len=40)::fileenergy
-integer::datapoints,par_num,i,fileenergy_unit,info,maxstep,j,k,j1,k1,worse,o
+integer::par_num,i,fileenergy_unit,info,maxstep,j,k,j1,k1,worse,o
 ! random number generation:
 INTEGER SEED,t
 INTEGER :: i_seed

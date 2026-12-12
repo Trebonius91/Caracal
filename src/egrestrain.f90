@@ -35,9 +35,9 @@
 subroutine egrestrain(n,xyz,g,ers)
 use qmdff
 implicit none
+integer::n
 real(kind=8)::xyz(3,n),ers
 real(kind=8)::g(3,n)
-integer::n
 real(kind=8)::ra(3),rij,kij,fac,r
 integer::m,ic,i,j
 

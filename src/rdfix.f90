@@ -35,8 +35,8 @@
 subroutine rdfix(nat)
 use qmdff
 implicit none
-real(kind=8)::xyz(3,nat),xx(10),fc,rij(3)
 integer::n,nn,i,j,nat,k,fixed(nat)
+real(kind=8)::xyz(3,nat),xx(10),fc,rij(3)
 character(len=128)::line
 character(len=40)::fname
 character(len=2)::asym
