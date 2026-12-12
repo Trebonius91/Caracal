@@ -57,7 +57,7 @@ end do
 write(19,*) "*"
 close(19)
 
-call system(trim(call_orca)//" egrad.inp > egrad.out")
+call execute_command_line(trim(call_orca)//" egrad.inp > egrad.out")
 
 !
 !    read in orca output file

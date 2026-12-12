@@ -236,7 +236,7 @@ end if
 !
 if (print_cross) then
    inquire(file="traj_cross",exist=exist)
-   if (.not. exist) call system("mkdir traj_cross")
+   if (.not. exist) call execute_command_line("mkdir traj_cross")
 end if
 !
 !     store the start structure 
@@ -685,17 +685,17 @@ if (print_cross) then
 !      global files for all recrossing trajectories
 ! 
    if (rank .eq. 0) then
-      call system("touch traj_cross_xi.dat")
+      call execute_command_line("touch traj_cross_xi.dat")
       if (coord_vasp) then
-         call system("touch XDATCAR_cross")
+         call execute_command_line("touch XDATCAR_cross")
       else
-         call system("touch traj_cross.xyz")
+         call execute_command_line("touch traj_cross.xyz")
       end if
-      call system("rm traj_cross_xi.dat")
+      call execute_command_line("rm traj_cross_xi.dat")
       if (coord_vasp) then
-         call system("rm XDATCAR_cross")
+         call execute_command_line("rm XDATCAR_cross")
       else
-         call system("rm traj_cross.xyz")
+         call execute_command_line("rm traj_cross.xyz")
       end if
 
       do i=1,psize-1
@@ -707,11 +707,11 @@ if (print_cross) then
             write(subfname,'(i3)') i
          end if
 
-         call system("cat traj_cross/traj_cross_xi_rank"//subfname//" >> traj_cross_xi.dat")
+         call execute_command_line("cat traj_cross/traj_cross_xi_rank"//subfname//" >> traj_cross_xi.dat")
          if (coord_vasp) then
-            call system("cat traj_cross/XDATCAR_cross_rank"//subfname//" >> XDATCAR_cross")
+            call execute_command_line("cat traj_cross/XDATCAR_cross_rank"//subfname//" >> XDATCAR_cross")
          else 
-            call system("cat traj_cross/traj_cross_rank"//subfname//" >> traj_cross.xyz") 
+            call execute_command_line("cat traj_cross/traj_cross_rank"//subfname//" >> traj_cross.xyz") 
          end if
       end do
    end if

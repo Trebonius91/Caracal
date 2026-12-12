@@ -818,7 +818,7 @@ deallocate(alph_opt,b_opt)
 !   remove useless fortran output file which is needed for MPI to work on Elgar
 !
 if (rank .eq. 0) then
-   call system("rm fort.99")
+   call execute_command_line("rm fort.99")
 end if
 return
 end subroutine dg_evb_init_par

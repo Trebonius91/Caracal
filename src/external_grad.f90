@@ -55,7 +55,7 @@ do i=1,natoms
 end do
 close(19)
 
-call system(trim(symlink_ext))
+call execute_command_line(trim(symlink_ext))
 !
 !    read in energy and gradient of the external calculation
 !
@@ -70,7 +70,7 @@ if (readstat .ne. 0) then
    write(*,*) "ERROR! The output of the external program in 'egrad_out.dat' could not"
    write(*,*) " read in by external_grad! Check your external program!"
    write(*,*) "The current path is:"
-   call system("pwd")
+   call execute_command_line("pwd")
    call fatal
 end if
 

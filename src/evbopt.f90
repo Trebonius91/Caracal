@@ -773,7 +773,7 @@ if (qmdffnumber.eq.2) then
       close(56)
 !      write(syscall,'(a,f24.14,f24.14,a,a)') 'sed -i "s/ eshift  .*/ eshift  ',E_zero1,&
 !                 & E_zero2,'/g"  ',trim(keyfile) 
-      call system(syscall)
+      call execute_command_line(syscall)
       deallocate(refens)
    else 
       if (rank .eq. 0) then

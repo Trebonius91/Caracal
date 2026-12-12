@@ -108,6 +108,7 @@ integer::khi,klo    ! for interpolation gradient
 real(kind=8)::pi
 character(len=100)::adum  ! for bug prevention
 character(len=4)::rank_char  ! for separate folders of MPI ranks (call external)
+integer::dir_stat  ! exit status of change_dir (not checked)
 !    complex numbers for analytical DG-EVB gradient (V12*dV12)
 complex(kind=8)::rootV,V_lower,V_upper,V12_comp,dV12_comp
 real(kind=8),allocatable::alph1(:)
@@ -311,9 +312,9 @@ if (call_ext) then
       else
          write(rank_char,'(i4)') rank
       end if
-      call chdir("rank"//trim(rank_char))
+      call change_dir("rank"//trim(rank_char),dir_stat)
       call external_grad(xyz2,pot_grad,e_evb)
-      call chdir("..")
+      call change_dir("..",dir_stat)
    else 
       call external_grad(xyz2,pot_grad,e_evb)
    end if

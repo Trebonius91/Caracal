@@ -1772,7 +1772,7 @@ end if
 !    If MACE is called externally, terminate the python ASE script
 !
 if (mace_ase) then
-   call system("touch end_cycle")
+   call execute_command_line("touch end_cycle")
 end if
 !
 !    calculate the needed time for dynamic steps
