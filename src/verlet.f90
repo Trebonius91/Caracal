@@ -839,9 +839,12 @@ if (constrain .lt. 0 .or. print_gen .or. print_samp .or. print_cross) then
 
 !
 !     Write the current xi value and ideal xi value to a separate file
+!      (only calc_rate.x opens this file)
 !    
-               write(54,*) xi_real,xi_ideal
-               flush(54)
+               if (use_calc_rate) then
+                  write(54,*) xi_real,xi_ideal
+                  flush(54)
+               end if
                write(51,*) vasp_scale
                write(51,*) vasp_a_vec
                write(51,*) vasp_b_vec
@@ -852,7 +855,7 @@ if (constrain .lt. 0 .or. print_gen .or. print_samp .or. print_cross) then
                write(51,*)
                write(51,*) vasp_numbers(1:nelems_vasp)
                xdat_first=.false.
-            else
+            else if (use_calc_rate) then
                write(54,*) xi_real,xi_ideal
                flush(54)
             end if
@@ -895,8 +898,11 @@ if (constrain .lt. 0 .or. print_gen .or. print_samp .or. print_cross) then
             flush(51)
 !
 !     If no VASP format, simply write a xyz trajectory frame
+!     Only for calc_rate.x (PRINT_GEN, PRINT_SAMP, PRINT_CROSS), which opens
+!      the files (units 51 and 54); the other programs (dynamic.x, 
+!      stick_coeff.x) write their xyz trajectories to unit 28 (see above)
 !
-         else
+         else if (use_calc_rate) then
 !
 !     If the MLIP training set format is activated, write the structures as 
 !     MACE training set

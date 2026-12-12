@@ -115,6 +115,7 @@ integer::loop_large   ! number of loops over all slaves
 integer::loop_rest    ! number of loops over remaining tasks
 integer::schedule   ! info message for process
 integer::err_act,err_count,struc_reset,traj_error ! error handling variables
+logical::remember_write  ! temporary index for remembering print_cross
 
 pi=3.1415926535897932384d0    ! the pi 
 dt_info=0.001*dt*2.41888428E-2 ! time in ps for information write out
@@ -255,6 +256,16 @@ end if
 err_count=0
 !call mdinit(derivs,xi_ideal,dxi_act,2,rank)
 !if (recross_status .eq. 0) then
+!
+!     If print_cross is activated, deactivate it for the master process: it
+!      calculates the parent trajectory, which shall not be written (only the 
+!      worker processes open the print_cross files and write child trajectories)
+!
+remember_write=.false.
+if (rank .eq. 0 .and. print_cross) then
+   remember_write=.true.
+   print_cross=.false.
+end if
 if (recross_status .ge. child_times) goto 166
 if (rank .eq. 0) then
    call mdinit(derivs,xi_ideal,dxi_act,2,rank)
@@ -294,6 +305,7 @@ if (rank .eq. 0) then
             write(*,*) " a large amount of errors!"
             write(*,*) "A default recrossing value will be used instead (kappa=0.5)"
             kappa=0.5d0
+            if (remember_write) print_cross=.true.
             return
          end if
 
@@ -495,6 +507,7 @@ if (rank .eq. 0) then
                write(*,*) " a large amount of errors!"
                write(*,*) "A default recrossing value will be used instead (kappa=0.5)"
                kappa=0.5d0
+               if (remember_write) print_cross=.true.
                return
             end if
             if (traj_error .eq. 1) then
@@ -659,6 +672,10 @@ else
 
 end if
 166 continue
+!
+!     Reactivate print_cross for the master process (concatenation of files)
+!
+if (remember_write) print_cross=.true.
 call mpi_barrier(mpi_comm_world,ierr)
 if (print_cross) then
    close(54)

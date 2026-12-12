@@ -784,7 +784,7 @@ flag \texttt{use\_stick\_coeff}, other programs (\texttt{dynamic.x},
 \texttt{calc\_rate.x}) are not affected:
 \begin{itemize}
 \item Andersen thermostat: the momenta of the molecule are saved and restored around
-  the call of \texttt{andersen} (\src{verlet.f90}{1173--1181});
+  the call of \texttt{andersen} (\src{verlet.f90}{1179--1187});
 \item Nos\'e--Hoover chain: the kinetic energy of the thermostatted subsystem and the
   momentum scaling exclude the molecule (\src{nhc.f90}{65--81} and 137--169);
 \item number of thermostatted degrees of freedom of the chain
@@ -793,7 +793,7 @@ flag \texttt{use\_stick\_coeff}, other programs (\texttt{dynamic.x},
 
 \subsection{Removal of total translation and rotation}
 At the end of each MD step, \texttt{verlet} calls \texttt{transrot}
-(\src{verlet.f90}{1322}, \texttt{transrot.f90}), which removes the total linear
+(\src{verlet.f90}{1328}, \texttt{transrot.f90}), which removes the total linear
 and angular momentum of the \emph{whole} system. For a large slab, the effect on the
 molecule is of the order of $m_\text{mol}/M_\text{slab}$ and small. For very small
 or nearly linear ``surfaces'' (e.g., a single atom in tests), it strongly modifies

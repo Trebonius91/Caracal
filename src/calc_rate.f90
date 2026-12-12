@@ -840,6 +840,12 @@ end if
 print_gen_backup=print_gen
 print_samp_backup=print_samp
 print_cross_backup=print_cross
+!
+!     The recrossing trajectories (print_cross) are only written during the 
+!      recrossing phase: deactivate the option during the structure generation
+!      (else, the generation frames would be written to unopened units 51/54)
+!
+print_cross=.false.
 
 if (print_gen) then
    print_samp=.false.
@@ -1237,6 +1243,10 @@ if (print_gen) then
       stop
    end if
 end if
+!
+!     Reactivate the print_cross option after the structure generation
+!
+print_cross=print_cross_backup
 !
 !     close debug unit if opened
 !
