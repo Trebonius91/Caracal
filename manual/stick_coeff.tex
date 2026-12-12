@@ -124,9 +124,10 @@ processes calculate trajectories (Sec.~\ref{sec:mpi}).
 \texttt{stick\_coeff.x} is built together with all other CARACAL programs:
 \begin{lstlisting}[style=input,numbers=none]
 cd src
-make
+make -j8
 \end{lstlisting}
-The executable is copied to \texttt{bin/} and to the directory \texttt{BINDIR}
+The compiler suite (GNU or Intel) is chosen with \texttt{COMPILER} at the
+beginning of \texttt{src/Makefile}. The executable is copied to \texttt{bin/} and to the directory \texttt{BINDIR}
 given in \texttt{src/Makefile}. A short overview of all keywords is printed by
 \texttt{stick\_coeff.x -h}. A calculation is started with the input (key) file as
 the only command line argument, either serially or in parallel:
@@ -839,9 +840,10 @@ andersen.f90, nhc.f90 & Andersen and Nos\'e--Hoover chain thermostats. \\
 help.f90 & Keyword overview (\texttt{stick\_coeff.x -h}, l.~827--911). \\
 \bottomrule
 \end{longtable}
-New source files must be added to the object list \texttt{OBJS} in both
-\texttt{src/Makefile} and \texttt{Makefile} (modules before the files that use them,
-e.g., \texttt{ebk\_mod.o} in l.~78, the EBK routines in l.~117--118).
+New source files must be added to the object list \texttt{LIBOBJS} in both
+\texttt{src/Makefile} and \texttt{Makefile} (e.g., \texttt{ebk\_mod.o} in
+l.~134, the EBK routines in l.~173--174); the order of the files does not matter,
+since the module dependencies are determined automatically.
 
 \subsection{Program flow of \texttt{stick\_coeff.f90}}
 

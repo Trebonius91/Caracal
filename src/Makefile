@@ -1,15 +1,15 @@
 # Makefile for compiling Caracal
 # Edited by Julien Steffen, 2023
 
-#   Fortran compiler for serial version:
-#   GNU Fortran compiler
-#FC = gfortran  
-#   Intel Fortran compiler
-#FC = ifort  
-#   GNU/Intel Fortran compiler for MPI version
-FC = mpifort
-#   GNU/Intel C compiler for the ASE wrapper
-CC = mpicc
+#   Choose the compiler suite (with the matching MPI compiler wrappers):
+#    gnu           : GNU compilers (gfortran/gcc), wrappers mpifort/mpicc
+#    intel         : Intel oneAPI compilers (ifx/icx), wrappers
+#                    mpiifx/mpiicx (Intel MPI 2021.11 or newer)
+#    intel_classic : classic Intel compilers (ifort/icc, until oneAPI
+#                    2024), wrappers mpiifort/mpiicc
+#   It can also be given on the command line: make COMPILER=intel
+#   After a change, all files are compiled again automatically
+COMPILER = gnu
 
 #   Location of the compiled and linked executables (they are also
 #   copied into the ../bin directory of Caracal)
@@ -42,23 +42,76 @@ PYTHON_LINK := $(shell python3-config --ldflags --embed 2>/dev/null || \
 #   Comment in for the linking flags
 #GULPLINK = ${GULPDIR}/Src/${OSTYPE}/libgulp.a  ${GULPDIR}/Utils/pGFNFF/Src/libpGFNFF.a 
 
-#   Fortran Compiler flags, should usually work
-FFLAGS = -cpp -fopenmp ${GULPFF} -fno-align-commons -DPARALLEL -fallow-argument-mismatch -O1 
-#FFLAGS = -cpp -fopenmp ${GULPFF} -fno-align-commons -fallow-argument-mismatch -O1
+#   Compiler and linker settings for the chosen compiler suite
+#   (FC/CC: Fortran and C compiler with MPI wrapper, FFLAGS: Fortran
+#    compiler flags, CFLAGS: C compiler flags for the ASE wrapper,
+#    LINKFLAGS: flags for linking, MKLTHREAD: MKL threading layer)
+ifeq ($(COMPILER),gnu)
+#   GNU compilers
+   FC = mpifort
+   CC = mpicc
+   FFLAGS = -cpp -fopenmp ${GULPFF} -fno-align-commons -DPARALLEL \
+        -fallow-argument-mismatch -O1
 #   Fortran Compiler flags, debug version
-#FFLAGS =  -fno-align-commons -g -ffpe-trap=zero,invalid,overflow,underflow  #-ffree-form #-Wall # debug version!
-#   C Compiler flags for ASE wrapper
-CFLAGS = ${PYINCLUDES} -O2 -DPYTHON_SRC_DIR=\"$(PYTHON_SRC_DIR)\"
-
-#   Link against ownstanding Lapack, BLAS and FFTW libraries (probably deprecated)
-#LINKFLAGS = -static-libgcc -fopenmp -llapack -lblas -lfftw3 -fno-align-commons # normal version 
-#   link against Intel MKL, has been tested with GNU Fortran MPI compiler
+#   FFLAGS = -cpp -fopenmp ${GULPFF} -fno-align-commons -DPARALLEL \
+#        -fallow-argument-mismatch -g -fbacktrace -fcheck=bounds \
+#        -ffpe-trap=zero,invalid,overflow
+   CFLAGS = ${PYINCLUDES} -O2 -DPYTHON_SRC_DIR=\"$(PYTHON_SRC_DIR)\"
 #   (libgomp is added by -fopenmp, libgfortran by mpifort)
-LINKFLAGS = -fopenmp -static-libgcc -L${MKLROOT}/lib/intel64 \
-     -Wl,--no-as-needed -lmkl_intel_lp64 -lmkl_gnu_thread -lmkl_core \
-     -lpthread ${PYTHON_LINK} -lm -ldl
+   LINKFLAGS = -fopenmp -static-libgcc
+   MKLTHREAD = -lmkl_gnu_thread
+else ifeq ($(COMPILER),intel)
+#   Intel oneAPI compilers (ifx/icx)
+#   -fp-model precise: no value-unsafe floating point optimizations
+#    (the Intel default is -fp-model fast=1), for results comparable
+#    to the GNU compilers
+   FC = mpiifx
+   CC = mpiicx
+   FFLAGS = -fpp -qopenmp ${GULPFF} -align nocommons -DPARALLEL \
+        -fp-model precise -O1
+#   Fortran Compiler flags, debug version
+#   FFLAGS = -fpp -qopenmp ${GULPFF} -align nocommons -DPARALLEL \
+#        -fp-model precise -g -traceback -check bounds -fpe0
+   CFLAGS = ${PYINCLUDES} -O2 -DPYTHON_SRC_DIR=\"$(PYTHON_SRC_DIR)\"
+#   (libiomp5 is added by -qopenmp, the Fortran runtime by mpiifx)
+   LINKFLAGS = -qopenmp
+   MKLTHREAD = -lmkl_intel_thread
+else ifeq ($(COMPILER),intel_classic)
+#   Classic Intel compilers (ifort/icc), the remarks about their
+#    deprecation (10448, 10441) are suppressed
+   FC = mpiifort
+   CC = mpiicc
+   FFLAGS = -fpp -qopenmp ${GULPFF} -align nocommons -DPARALLEL \
+        -fp-model precise -diag-disable=10448 -O1
+#   Fortran Compiler flags, debug version
+#   FFLAGS = -fpp -qopenmp ${GULPFF} -align nocommons -DPARALLEL \
+#        -fp-model precise -diag-disable=10448 -g -traceback \
+#        -check bounds -fpe0
+   CFLAGS = ${PYINCLUDES} -O2 -diag-disable=10441 \
+        -DPYTHON_SRC_DIR=\"$(PYTHON_SRC_DIR)\"
+#   (libiomp5 is added by -qopenmp, the Fortran runtime by mpiifort)
+   LINKFLAGS = -qopenmp -diag-disable=10448
+   MKLTHREAD = -lmkl_intel_thread
+else
+   $(error Unknown COMPILER "$(COMPILER)", choose gnu, intel or intel_classic)
+endif
 
-LINKLIBS =
+#   Libraries for linking (given after the object files): Intel MKL
+#    (LAPACK, BLAS, FFTW), threading layer matching the compiler,
+#    Python library for the ASE wrapper
+#   (MKL libraries are in lib/intel64 for older and in lib for newer
+#    oneAPI versions; non-existing directories are ignored)
+LINKLIBS = -L${MKLROOT}/lib/intel64 -L${MKLROOT}/lib -Wl,--no-as-needed \
+     -lmkl_intel_lp64 ${MKLTHREAD} -lmkl_core -lpthread ${PYTHON_LINK} \
+     -lm -ldl
+#   Link against ownstanding Lapack, BLAS and FFTW libraries (probably
+#    deprecated)
+#LINKLIBS = -llapack -lblas -lfftw3 ${PYTHON_LINK} -lm -ldl
+
+#   Marker file of the compiler suite used for the existing objects:
+#    if COMPILER is changed, all files are compiled again (objects and
+#    module files of different compilers cannot be mixed)
+COMPILER_STAMP = compiler_$(COMPILER).d
 
 #   Targets by default
 .PHONY: all
@@ -337,8 +390,17 @@ clean:
 	rm -f *.mod
 	rm -f $(LIBRARY)
 	rm -f $(DEPFILE)
+	rm -f compiler_*.d
 	rm -rf C_API/__pycache__
 	rm -f ../bin/*.x
+
+#    Compile all files again if the compiler suite has been changed
+$(OBJS): $(COMPILER_STAMP)
+
+$(COMPILER_STAMP):
+	@echo "Compiler suite: $(COMPILER)"
+	@rm -f compiler_*.d
+	@touch $(COMPILER_STAMP)
 
 #    Generate the module dependencies (is done automatically before
 #    the compilation, since the file is included below)
