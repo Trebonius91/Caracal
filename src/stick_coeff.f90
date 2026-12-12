@@ -165,6 +165,11 @@ real(kind=8),parameter::pi_val=3.14159265358979323846d0  ! the pi
 logical::classified  ! if the actual trajectory could be classified
 logical::dissociated  ! if the molecule has dissociated (bond length criterion)
 character(len=80)::sys_com  ! name of the trajectory file
+!   For the PRINT_SAMP option (sampled structures in XDATCAR_samp)
+integer::samp_rank  ! loop index over the worker ranks
+character(len=80)::samp_file  ! name of the temporary XDATCAR file of a worker
+character(len=250)::samp_line  ! one line of a temporary XDATCAR file
+logical::samp_exist  ! if a temporary XDATCAR file exists
 !   Header of the MPI result message: result + initial COM x,y + 3 Euler angles
 !    + initial bond length and radial momentum (EBK)
 integer,parameter::n_head=8
@@ -281,6 +286,7 @@ bias_mode=0  ! no umbrella sampling as default
 num_traj=0
 coll_ener=0.d0
 write_trajs=.false.
+print_samp=.false.
 bond_crit=2.0d0
 allocate(dxi_act(3,natoms))
 !
@@ -328,6 +334,11 @@ do i = 1, nkey_lines
 !     written)
    else if (keyword(1:15) .eq. 'WRITE_TRAJS ') then
       write_trajs=.true.
+!    If the sampled structures of all trajectories (every TDUMP fs) shall
+!     be written to XDATCAR_samp (e.g., for VASP recalculations to fine-tune
+!     MLIPs)
+   else if (keyword(1:15) .eq. 'PRINT_SAMP ') then
+      print_samp=.true.
 !
 !    The criterion for reactivity in terms of the molecular bond
 !     length: multiples of the initial bond length required for 
@@ -626,6 +637,11 @@ call read_pes(rank)
 !    The write frequency (at least every step, to avoid mod(istep,0))
 !
 iwrite = max(1,nint(dtdump/(dt)))
+!
+!    The write frequency of the sampled structures (PRINT_SAMP), independent
+!     of WRITE_TRAJS (always set, since it is also used in verlet)
+!
+print_samp_freq=iwrite
 !
 !     If write_trajs is false, set the writing frequency to an extremely 
 !      low value such that in reality, no frames are written
@@ -1044,6 +1060,10 @@ if (rank .eq. 0) then
    if (write_trajs) then
       write(*,'(a,f13.5,a)') "  - Trajectory frames will be written every",dtdump," fs"
    end if
+   if (print_samp) then
+      write(*,'(a,f13.5,a)') "  - PRINT_SAMP: sampled structures will be written every",dtdump, &
+                 & " fs to XDATCAR_samp"
+   end if
    write(*,'(a,i6)') "  - Number of atoms in the gas phase molecule: ",nat_mol
    write(*,'(a,f12.5)') "  - Collision energy orthogonal to the surface (eV): ",coll_ener
    write(*,'(a,f12.5)') "  - Initial height of the molecule above the surface (Angstrom): ", &
@@ -1251,6 +1271,33 @@ if (rank .eq. 0) then
       write(58,'(a)') "#  relative to the molecule orientation in the input structure)"
    end if
    xdat_first=.true.
+end if
+!
+!    PRINT_SAMP: open the file for the sampled structures (unit 59)
+!    One process: XDATCAR_samp is written directly by it
+!    More processes: the master writes the header of XDATCAR_samp, each worker
+!     writes its frames into its own temporary file XDATCAR_samp_tmp<rank>;
+!     these files are appended to XDATCAR_samp after all trajectories
+!    The verlet routine shall not write umbrella sampling frames (samp_umbrella)
+!
+samp_umbrella=.false.
+if (print_samp) then
+   if (rank .eq. 0) then
+      open(unit=59,file="XDATCAR_samp",status="replace")
+      write(59,'(a)') "Sampled sticking coefficient structures, from stick_coeff.x"
+      write(59,*) vasp_scale
+      write(59,*) vasp_a_vec
+      write(59,*) vasp_b_vec
+      write(59,*) vasp_c_vec
+      do i=1,nelems_vasp
+         write(59,'(a,a)',advance="no") " ",trim(vasp_names(i))
+      end do
+      write(59,*)
+      write(59,*) vasp_numbers(1:nelems_vasp)
+   else
+      write(samp_file,'(a,i0)') "XDATCAR_samp_tmp",rank
+      open(unit=59,file=samp_file,status="replace")
+   end if
 end if
 
 if (rank .eq. 0 .and. psize .gt. 1) then
@@ -1487,6 +1534,19 @@ else
          call verlet (istep,dt,derivs,epot,ekin,afm_force,xi_ideal,xi_real,dxi_act, &
                   & round,constrain,analyze,rank)
 !
+!     PRINT_SAMP: write the actual structure (first bead) every TDUMP fs as
+!      a frame of XDATCAR_samp (direct coordinates)
+!
+         if (print_samp) then
+            if (mod(istep,print_samp_freq) .eq. 0) then
+               write(59,'(a,i9,a,i9)') "Direct trajectory ",traj_act," step ",istep
+               do i=1,natoms
+                  frac_act=matmul(coord_inv,q_i(:,i,1)*bohr)
+                  write(59,*) frac_act(:)
+               end do
+            end if
+         end if
+!
 !     After each MD step, check if the trajectory was reactive or not! 
 !     If a decision can be made, abort it and finish the job
 !     Not reactive: z-position (COM) is above the initial position (molecule was 
@@ -1596,6 +1656,35 @@ if (rank .eq. 0) then
    close(57)
    close(58)
 end if
+!
+!    PRINT_SAMP: close the files of the sampled structures; for more than
+!     one process, the master appends the temporary files of all workers
+!     to XDATCAR_samp and deletes them afterwards
+!
+if (print_samp) then
+   if (rank .ne. 0) then
+      close(59)
+   end if
+   call mpi_barrier(mpi_comm_world,ierr)
+   if (rank .eq. 0) then
+      do samp_rank=1,psize-1
+         write(samp_file,'(a,i0)') "XDATCAR_samp_tmp",samp_rank
+         inquire(file=trim(samp_file),exist=samp_exist)
+         if (.not. samp_exist) then
+            write(*,*) "The temporary file ",trim(samp_file)," could not be found!"
+            call fatal
+         end if
+         open(unit=60,file=trim(samp_file),status="old")
+         do
+            read(60,'(a)',iostat=readstat) samp_line
+            if (readstat .ne. 0) exit
+            write(59,'(a)') trim(samp_line)
+         end do
+         close(60,status="delete")
+      end do
+      close(59)
+   end if
+end if
 
 !
 !    calculate the needed time for dynamic steps
@@ -1609,6 +1698,10 @@ if (rank .eq. 0) then
    write(*,*) 
    write(*,*) "Final structures of all trajectories are written to "
    write(*,*) " the file XDATCAR_final."
+   if (print_samp) then
+      write(*,*) "Sampled structures of all trajectories (PRINT_SAMP) are written to"
+      write(*,*) " the file XDATCAR_samp."
+   end if
    write(*,*) "Reactivities of all structures written to traj_results.dat"
    write(*,*)
 !
