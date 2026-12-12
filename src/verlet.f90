@@ -133,6 +133,7 @@ real(kind=8)::coord_mat(3,3),coord_inv(3,3)
 real(kind=8)::q_act_frac(3)
 real(kind=8)::q_full_frac(3,natoms,nbeads)
 logical::act_fix
+logical::write_frame  ! if the actual trajectory frame shall be written
 character(len=120)::xdat_comment  ! comment line of an XDATCAR frame
 character(len=20)::prog_xdat  ! name of the program, for XDATCAR comment lines
 !   for Nose-Hoover barostat
@@ -782,11 +783,24 @@ if (constrain .lt. 0 .or. print_gen .or. print_samp .or. print_cross) then
 !
 !     For calc_rate.x, the frames are only written by the PRINT_GEN, PRINT_SAMP
 !      and PRINT_CROSS options, each to its own file (not every iwrite steps)
+!     Each mod is only evaluated if its option is active: Fortran does not
+!      guarantee short-circuit evaluation of .and./.or. (Intel ifx evaluates
+!      all operands), and the frequencies of inactive options may be zero
 !
-      if ((mod(istep,iwrite) .eq. 0 .and. .not. use_calc_rate) .or. (print_gen .and. &
-          & mod(istep,print_gen_freq) .eq. 0) .or. (print_cross .and. &
-          & mod(istep,print_cross_freq) .eq. 0) .or. (print_samp .and. &
-          &  mod(istep,print_samp_freq) .eq. 0 .and. samp_umbrella)) then
+      write_frame=.false.
+      if (.not. use_calc_rate) then
+         if (mod(istep,iwrite) .eq. 0) write_frame=.true.
+      end if
+      if (print_gen) then
+         if (mod(istep,print_gen_freq) .eq. 0) write_frame=.true.
+      end if
+      if (print_cross) then
+         if (mod(istep,print_cross_freq) .eq. 0) write_frame=.true.
+      end if
+      if (print_samp .and. samp_umbrella) then
+         if (mod(istep,print_samp_freq) .eq. 0) write_frame=.true.
+      end if
+      if (write_frame) then
          if ((.not. use_calc_rate) .and. (.not. output_sparse .or. nbeads .eq. 1)) then
             write(28,*) natoms*nbeads
             if (npt) then
