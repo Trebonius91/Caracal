@@ -277,6 +277,15 @@ PROGOBJS = qmdffgen.o evbopt.o dynamic.o explore.o calc_rate.o \
        black_box.o poly_qmdff.o stick_coeff.o
 
 OBJS = $(LIBOBJS) $(PROGOBJS)
+
+#   All Fortran source files (for the module dependencies)
+FSRCS = $(foreach obj,$(OBJS),$(firstword $(wildcard $(obj:.o=.f90) \
+     $(obj:.o=.F90) $(obj:.o=.f))))
+#   The file with the module and include dependencies of all objects,
+#    generated automatically by fortran_deps.awk if a source file has
+#    changed. Therefore, a module and all files using it are always
+#    compiled in the correct order, also in parallel (e.g., make -j8)
+DEPFILE = fortran_deps.d
  
 EXES = qmdffgen.x dynamic.x evbopt.x explore.x calc_rate.x \
        black_box.x poly_qmdff.x stick_coeff.x
@@ -327,6 +336,19 @@ clean:
 	rm -f *.x
 	rm -f *.mod
 	rm -f $(LIBRARY)
+	rm -f $(DEPFILE)
 	rm -rf C_API/__pycache__
 	rm -f ../bin/*.x
+
+#    Generate the module dependencies (is done automatically before
+#    the compilation, since the file is included below)
+$(DEPFILE): $(FSRCS) fortran_deps.awk Makefile
+	@echo "Generate the module dependencies ($(DEPFILE))"
+	@awk -f fortran_deps.awk $(FSRCS) > $(DEPFILE).tmp
+	@mv $(DEPFILE).tmp $(DEPFILE)
+
+#    Include the module dependencies (not needed for make clean)
+ifneq ($(MAKECMDGOALS),clean)
+-include $(DEPFILE)
+endif
 
