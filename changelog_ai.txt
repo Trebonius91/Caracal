@@ -514,3 +514,73 @@ ENTRY 7: EBK initial vibrational/rotational state of the diatomic molecule
     cell boundary break that test PES (artifact of the test, not of the
     code). The LaTeX manual is not present in this repository (only
     manual/figures), so the keywords are only documented in help.f90.
+
+--------------------------------------------------------------------------------
+ENTRY 8: documentation of stick_coeff.x (LaTeX/PDF) and example input
+--------------------------------------------------------------------------------
+1. Date/time: 2026-12-12 01:33:28
+2. Git: based on ecf97cb ("[Claude] stick_coeff.x: EBK initial vibrational
+   and rotational state of diatomic molecules", pushed to origin/claude-dev
+   by the user), branch claude-dev; committed as "[Claude] Documentation of
+   stick_coeff.x (manual/stick_coeff.tex/.pdf) and example input"
+   (hash: see commit)
+3. User request:
+   "Please generate a documentation of the stick_coeff.f90 program, with all
+   the changes you made. This document, a Latex document, placed in the
+   manual section, should be called stick_coeff.tex/stick_coeff.pdf, and
+   contain the mathematical details of the EBK and the overall molecule
+   initialization, as well as explanations of the crucial program segments,
+   with notation of the file names and respective lines in the files.
+   Further, an example stick_coeff.inp file, should be provided, based on
+   this: [pasted input file: pes mace, mace{...}, xyzstart POSCAR,
+   rpmd_beads 1, ensemble nvt, steps 200, deltat 0.2, tdump 1,
+   num_trajs 100, molecule{coll_ener 0.5, init_height 7.0, natoms 2},
+   write_trajs, bond_crit 2.0, nvt{temp 100, thermostat nose-hoover}]
+   The file should enable the user to run calculations with the program, but
+   also to understand its inner working, such that he or she can add changes
+   to the source code if some details shall be changed or new features shall
+   be added."
+4. Summary: LaTeX documentation of stick_coeff.x (17 pages PDF) with usage,
+   keyword reference, example, output files, physical model of the initial
+   state (placement, orientation, thermal momenta, collision energy), full
+   mathematical description of the EBK initialization (theory, scan,
+   spline, turning points, action integral, bisection, rejection sampling,
+   construction of positions/momenta), classification criteria, thermostat
+   exclusion, program structure with file/line references, MPI message
+   layout, EBK module variables, code listings taken directly from the
+   source files, guide for modifications, validation results and
+   limitations. Example input file with the given settings plus the EBK
+   keywords (ebk 0 0, ebk_points 200).
+5. Files: created: manual/stick_coeff.tex, manual/stick_coeff.pdf,
+   examples/stick_coeff/stick_coeff.inp; modified: changelog_ai.txt.
+   No source code was changed.
+6. Lines: manual/stick_coeff.tex: 1-988 (new); stick_coeff.inp: 1-30 (new);
+   stick_coeff.pdf: binary (generated from the .tex)
+7. Units: none (documentation only)
+8. Modifications:
+   - stick_coeff.tex: document described in 4.; all file/line references
+     were determined from the source files of commit ecf97cb and checked
+     against the files; the code listings are included with
+     \lstinputlisting from ../src (firstline/lastline equal to the cited
+     line numbers), so the .tex must be compiled from within manual/.
+   - stick_coeff.pdf: compiled with pdflatex (3 runs for the table of
+     contents); auxiliary files removed.
+   - stick_coeff.inp: the user's input, with the two lines "ebk 0 0" and
+     "ebk_points 200" added to the molecule section. No comment lines,
+     since unknown lines in the molecule section lead to an error.
+9. Assumptions: the documented physics is that of the implementation in
+   entries 1-7; the statistical error formula of the sticking coefficient
+   (binomial) is given for information only (not computed by the program).
+10. Side effects: none on the program. The line numbers in the document
+    become outdated when the source files are changed (the document states
+    the reference commit).
+11. Testing: pdflatex compilation without errors and without undefined
+    references (one overfull box of 1 pt remains); listings and one page
+    checked visually/by text extraction. The example input was not run
+    (no POSCAR/MACE model available in this session); its keywords were
+    checked against the parsing code (mace{, molecule{, nvt{ sections).
+12. Limitations: the documentation notes that with the given STEPS 200 and
+    DELTAT 0.2 (40 fs) most trajectories will remain unfinished for typical
+    molecules; the values were kept as given by the user and a longer
+    simulation time is recommended in the text. A POSCAR file and the MACE
+    model file are needed to run the example.

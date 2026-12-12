@@ -1,0 +1,30 @@
+pes mace
+mace{
+  mlip_file mace-mp-0b3-medium.model
+  coord_file POSCAR
+  charge 0
+  spin 1
+  device cpu
+}
+xyzstart POSCAR
+rpmd_beads 1
+ensemble nvt
+steps 200
+deltat 0.2
+tdump 1
+num_trajs 100
+
+molecule{
+  coll_ener 0.5
+  init_height 7.0
+  natoms 2
+  ebk 0 0
+  ebk_points 200
+}
+
+write_trajs
+bond_crit 2.0
+nvt{
+  temp 100
+  thermostat nose-hoover
+}
