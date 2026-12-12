@@ -96,6 +96,7 @@ real(kind=8)::cos_wt,sin_wt   ! sinus and cosinus value of the circle section
 real(kind=8)::infinity,dbl_prec_var  ! test if one of the coordinates is infinity
 real(kind=8)::p_new ! the actual new momentum/coordinate component
 real(kind=8),allocatable::q_old(:,:,:) ! for hard boxes and RPMD: store actual coord
+real(kind=8),allocatable::p_gas(:,:,:)  ! stick_coeff: momenta of the gas phase molecule
 real(kind=8)::centroid(3,natoms)  !the centroid with all the com's of all beads
 integer::round  ! the actual window to sample (for calculation of avg/variance)
 integer::constrain  ! if the trajectory shall be constrained to the actual xi value
@@ -132,6 +133,8 @@ real(kind=8)::coord_mat(3,3),coord_inv(3,3)
 real(kind=8)::q_act_frac(3)
 real(kind=8)::q_full_frac(3,natoms,nbeads)
 logical::act_fix
+character(len=120)::xdat_comment  ! comment line of an XDATCAR frame
+character(len=20)::prog_xdat  ! name of the program, for XDATCAR comment lines
 !   for Nose-Hoover barostat
 real(kind=8)::e2,e4,e6,e8
 real(kind=8)::eterm2,term,term2,resize,expterm
@@ -663,7 +666,7 @@ end if
 !
 !     Write out the current centroid trajectory frame for more than one bead, if iwrite 
 !
-if (constrain .lt. 0) then
+if (constrain .lt. 0 .and. .not. use_stick_coeff) then
    if ((mod(istep,iwrite) .eq. 0) .and. (nbeads .gt. 1)) then
       write(128,*) natoms
       if (npt) then
@@ -682,19 +685,11 @@ if (constrain .lt. 0) then
       if (coord_vasp) then
          open(unit=50,file="CONTCAR",status="replace")
          write(50,*) "CONTCAR (step ",istep,"), written by Caracal (dynamic.x)"
-         if (xdat_first) then
-            write(51,*) "XDATCAR written by Caracal (dynamic.x)"
-            write(51,*) vasp_scale
-            write(51,*) vasp_a_vec
-            write(51,*) vasp_b_vec
-            write(51,*) vasp_c_vec
-            do i=1,nelems_vasp
-               write(51,'(a,a)',advance="no") " ",trim(vasp_names(i))
-            end do
-            write(51,*)
-            write(51,*) vasp_numbers(1:nelems_vasp)
-            xdat_first=.false.
-         end if
+!
+!     Each XDATCAR frame gets its own full header
+!
+         write(xdat_comment,'(a,i9,a)') "step ",istep,", centroid, written by Caracal (dynamic.x)"
+         call xdatcar_head(51,xdat_comment,istep)
          write(50,*) vasp_scale
          write(50,*) vasp_a_vec
          write(50,*) vasp_b_vec
@@ -705,7 +700,6 @@ if (constrain .lt. 0) then
          write(50,*)
          write(50,*) vasp_numbers(1:nelems_vasp)
          write(50,*) "Direct"
-         write(51,*) "Direct  step ",istep
          if (vasp_selective) then
             write(50,*) "Selective dynamics"
          end if
@@ -785,8 +779,13 @@ end do
 !
 if (constrain .lt. 0 .or. print_gen .or. print_samp .or. print_cross) then
    if (use_calc_rate .or. use_stick_coeff .or. rank .eq. 0) then
-      if ((mod(istep,iwrite) .eq. 0) .or. (print_gen .and. mod(istep,print_gen_freq) .eq. 0) &
-          & .or. (print_cross .and. mod(istep,print_cross_freq) .eq. 0) .or. (print_samp .and. &
+!
+!     For calc_rate.x, the frames are only written by the PRINT_GEN, PRINT_SAMP
+!      and PRINT_CROSS options, each to its own file (not every iwrite steps)
+!
+      if ((mod(istep,iwrite) .eq. 0 .and. .not. use_calc_rate) .or. (print_gen .and. &
+          & mod(istep,print_gen_freq) .eq. 0) .or. (print_cross .and. &
+          & mod(istep,print_cross_freq) .eq. 0) .or. (print_samp .and. &
           &  mod(istep,print_samp_freq) .eq. 0 .and. samp_umbrella)) then
          if ((.not. use_calc_rate) .and. (.not. output_sparse .or. nbeads .eq. 1)) then
             write(28,*) natoms*nbeads
@@ -806,8 +805,10 @@ if (constrain .lt. 0 .or. print_gen .or. print_samp .or. print_cross) then
 !
 !     If the VASP formate is used for input, write new CONTCAR and new frame
 !       in XDATCAR files!
+!     For calc_rate.x also for more than one bead (first bead is written, as
+!       in the xyz files)
 !
-         if (coord_vasp  .and. nbeads .eq. 1) then
+         if (coord_vasp  .and. (nbeads .eq. 1 .or. use_calc_rate) .and. .not. use_stick_coeff) then
             coord_mat(:,1)=vasp_a_vec(:)
             coord_mat(:,2)=vasp_b_vec(:)
             coord_mat(:,3)=vasp_c_vec(:)
@@ -829,29 +830,11 @@ if (constrain .lt. 0 .or. print_gen .or. print_samp .or. print_cross) then
                write(50,*) "Selective dynamics"
             end if
             write(50,*) "Direct"
-            if (xdat_first) then
-               if (print_gen) then
-                  write(51,'(a,i9,a)') "step ",istep,", written by Caracal (calc_rate.x)"
-               else
-                  write(51,'(a,i9,a)') "step ",istep,", written by Caracal (dynamic.x)"
-               end if
-
 !
 !     Write the current xi value and ideal xi value to a separate file
+!      (only calc_rate.x opens this file)
 !    
-               write(54,*) xi_real,xi_ideal
-               flush(54)
-               write(51,*) vasp_scale
-               write(51,*) vasp_a_vec
-               write(51,*) vasp_b_vec
-               write(51,*) vasp_c_vec
-               do i=1,nelems_vasp
-                  write(51,'(a,a)',advance="no") " ",trim(vasp_names(i))
-               end do
-               write(51,*)
-               write(51,*) vasp_numbers(1:nelems_vasp)
-               xdat_first=.false.
-            else
+            if (use_calc_rate) then
                write(54,*) xi_real,xi_ideal
                flush(54)
             end if
@@ -859,16 +842,27 @@ if (constrain .lt. 0 .or. print_gen .or. print_samp .or. print_cross) then
 !     Write the XDATCAR file, either with or without energy/gradient information
 !      written as additional columns (not a real training set format!)
 !     Coordinates still direct, but no selective markers anymore
+!     Each XDATCAR frame gets its own full header (comment line with the 
+!      MD step and, for the MACE format, the energy in eV)
 !
+            if (use_calc_rate) then
+               prog_xdat="calc_rate.x"
+            else
+               prog_xdat="dynamic.x"
+            end if
             if (train_format .eq. "MACE") then
-               write(51,'(a,i9,a,f21.9)') "Direct step ",istep," energy: ",e_bead1*evolt
+               write(xdat_comment,'(a,i9,a,f21.9,a,a,a)') "step ",istep,", energy: ", &
+                  & e_bead1*evolt," eV, written by Caracal (",trim(prog_xdat),")"
+               call xdatcar_head(51,xdat_comment,istep)
                do i=1,natoms
                   q_act_frac=matmul(coord_inv,q_i(:,i,1)*bohr)
                   write(50,*) q_act_frac(:),-derivs(:,i,1)/bohr*evolt
                   write(51,*) q_act_frac(:),-derivs(:,i,1)/bohr*evolt
                end do
             else
-               write(51,'(a,i9)') "Direct step ",istep
+               write(xdat_comment,'(a,i9,a,a,a)') "step ",istep,", written by Caracal (", &
+                  & trim(prog_xdat),")"
+               call xdatcar_head(51,xdat_comment,istep)
 !
 !     As in usual CONTCAR files, give the positions in direct coordinates!
 !     convert them back from cartesians, by using the inverse matrix
@@ -894,8 +888,11 @@ if (constrain .lt. 0 .or. print_gen .or. print_samp .or. print_cross) then
             flush(51)
 !
 !     If no VASP format, simply write a xyz trajectory frame
+!     Only for calc_rate.x (PRINT_GEN, PRINT_SAMP, PRINT_CROSS), which opens
+!      the files (units 51 and 54); the other programs (dynamic.x, 
+!      stick_coeff.x) write their xyz trajectories to unit 28 (see above)
 !
-         else
+         else if (use_calc_rate) then
 !
 !     If the MLIP training set format is activated, write the structures as 
 !     MACE training set
@@ -1164,7 +1161,20 @@ if (use_calc_rate .or. use_stick_coeff .or. rank .eq. 0) then
    if (constrain .ne. 2) then
       if (thermostat .eq. 1) then
          if (mod(istep,andersen_step) .eq. 0) then
+!
+!     stick_coeff.x: the gas phase molecule is not coupled to the thermostat,
+!     else, its directed momentum towards the surface would be replaced by
+!     a random thermal one
+!
+            if (use_stick_coeff) then
+               allocate(p_gas(3,stick_nat_mol,nbeads))
+               p_gas=p_i(:,natoms-stick_nat_mol+1:natoms,:)
+            end if
             call andersen
+            if (use_stick_coeff) then
+               p_i(:,natoms-stick_nat_mol+1:natoms,:)=p_gas
+               deallocate(p_gas)
+            end if
          end if
       end if
    end if

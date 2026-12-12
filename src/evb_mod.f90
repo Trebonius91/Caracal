@@ -319,6 +319,9 @@ logical::output_sparse  ! activates sparse output of several programs
 logical::use_calc_rate
 !   The the program stick_coeff.x has been called 
 logical::use_stick_coeff
+!   stick_coeff.x: number of atoms of the gas phase molecule (the last atoms),
+!    which are excluded from the thermostats
+integer::stick_nat_mol=2
 !   If the starting velocity shall be read in
 logical::read_vel
 real(kind=8),allocatable::vel_start(:,:)
@@ -379,7 +382,6 @@ real(kind=8)::mass_tot   ! for density calculations (mass of the system)
 real(kind=8),allocatable::inter_old(:,:),change_tol
 integer,allocatable::i_best_old(:)
 integer::irc_local  ! readin: how many structures left/right shall be investigated
-logical::xdat_first  ! if the first XDATCAR frame with full header shall be written
 ! for geometry optimization (minima, TS)
 logical::newton_raphson  ! if the simpler Newton-Raphson method shall be used instead of P-RFO
 integer::maxiter  ! maximal number of geoopt steps

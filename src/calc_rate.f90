@@ -158,7 +158,7 @@ real(kind=8)::pmf_int  ! integral of PMF profile for unimolecular reactions
 character(len=1)::check_sel
 integer::ind
 character(len=100)::string
-real(kind=8)::x_tmp,y_tmp,z_tmp
+character(len=120)::scale_line  ! POSCAR scaling factor line
 !     for recrossing calculation
 integer::pmf_maxlocate,maxlocate,minlocate  ! the bin in which the PMF has its maximum/minimum
 real(kind=8)::xi_barrier,xi_pmf_max,xi_minimum  ! the xi-value at which the PMF is maximal/minimal
@@ -324,10 +324,14 @@ if (trim(ts_file(1:6)) .eq. "POSCAR") then
    coord_vasp = .true.
    open (unit=31,file=ts_file,status='old')
    read(31,*)
-   read(31,*) vasp_scale
+   read(31,'(a)') scale_line
    read(31,*) vasp_a_vec
    read(31,*) vasp_b_vec
    read(31,*) vasp_c_vec
+!
+!     Apply the scaling factor to the unit cell vectors
+!
+   call vasp_cell_scale(scale_line,rank)
    vasp_names="XX"
 !
 !     Read the elements for all atoms
@@ -367,31 +371,23 @@ if (trim(ts_file(1:6)) .eq. "POSCAR") then
    vasp_selective = .false.
    vasp_direct = .false.
    fix_atoms = .false.
+!
+!    As in VASP, only the first character of the lines is relevant:
+!     selective dynamics: S or s; Cartesian coordinates: C, c, K or k,
+!     else direct coordinates
+!
    read(31,'(a)') string
-   if (adjustl(trim(string)) .eq. "Selective dynamics" .or. &
-          & adjustl(trim(string)) .eq. "selective dynamics" .or. &
-          & adjustl(trim(string)) .eq. "Selective" .or. &
-          & adjustl(trim(string)) .eq. "selective" .or. &
-          & adjustl(trim(string)) .eq. "Selective Dynamics" .or. &
-          & adjustl(trim(string)) .eq. "Selective Dynamics") then
+   string=adjustl(string)
+   if (string(1:1) .eq. "S" .or. string(1:1) .eq. "s") then
       vasp_selective = .true.
       fix_atoms = .true.
       if (allocated(fix_list)) deallocate(fix_list)
       allocate(fix_list(natoms))
       fix_list=0
-   else
-      if (adjustl(trim(string)) .eq. "direct" .or.  &
-                  & adjustl(trim(string)) .eq. "Direct") then
-         vasp_direct = .true.
-      end if
-   end if
-   if (vasp_selective) then
       read(31,'(a)') string
-      if (adjustl(trim(string)) .eq. "direct" .or. &
-                  & adjustl(trim(string)) .eq. "Direct") then
-         vasp_direct = .true.
-      end if
+      string=adjustl(string)
    end if
+   vasp_direct = (index("CcKk",string(1:1)) .eq. 0)
 !
 !     Now read in the coordinates
 !     If selective is activated, read in the first flag as well and
@@ -410,16 +406,10 @@ if (trim(ts_file(1:6)) .eq. "POSCAR") then
          read(31,*) ts_ref(:,i)
       end if
 !
-!     If direct coordinates are given, transform the coordinates to Angstrom!
+!     Transform the coordinates to Cartesian Angstrom (direct coordinates
+!     or scaling factor)
 !
-      if (vasp_direct) then
-         x_tmp=ts_ref(1,i)
-         y_tmp=ts_ref(2,i)
-         z_tmp=ts_ref(3,i)
-         ts_ref(1,i)=(x_tmp*vasp_a_vec(1)+y_tmp*vasp_b_vec(1)+z_tmp*vasp_c_vec(1))*vasp_scale
-         ts_ref(2,i)=(x_tmp*vasp_a_vec(2)+y_tmp*vasp_b_vec(2)+z_tmp*vasp_c_vec(2))*vasp_scale
-         ts_ref(3,i)=(x_tmp*vasp_a_vec(3)+y_tmp*vasp_b_vec(3)+z_tmp*vasp_c_vec(3))*vasp_scale
-      end if
+      call vasp_to_cart(ts_ref(:,i))
    end do
    if (vasp_selective) then
       fix_num=ind
@@ -458,16 +448,10 @@ if (trim(react_save(1:6)) .eq. "POSCAR") then
    do i=1,natoms
       read(31,*) reac_ref(:,i)
 !
-!     If direct coordinates are given, transform the coordinates to Angstrom!
+!     Transform the coordinates to Cartesian Angstrom (direct coordinates
+!     or scaling factor)
 !
-      if (vasp_direct) then
-         x_tmp=reac_ref(1,i)
-         y_tmp=reac_ref(2,i)
-         z_tmp=reac_ref(3,i)
-         reac_ref(1,i)=(x_tmp*vasp_a_vec(1)+y_tmp*vasp_b_vec(1)+z_tmp*vasp_c_vec(1))*vasp_scale
-         reac_ref(2,i)=(x_tmp*vasp_a_vec(2)+y_tmp*vasp_b_vec(2)+z_tmp*vasp_c_vec(2))*vasp_scale
-         reac_ref(3,i)=(x_tmp*vasp_a_vec(3)+y_tmp*vasp_b_vec(3)+z_tmp*vasp_c_vec(3))*vasp_scale
-      end if
+      call vasp_to_cart(reac_ref(:,i))
    end do
 !
 !     convert reactants structure to bohr
@@ -856,6 +840,12 @@ end if
 print_gen_backup=print_gen
 print_samp_backup=print_samp
 print_cross_backup=print_cross
+!
+!     The recrossing trajectories (print_cross) are only written during the 
+!      recrossing phase: deactivate the option during the structure generation
+!      (else, the generation frames would be written to unopened units 51/54)
+!
+print_cross=.false.
 
 if (print_gen) then
    print_samp=.false.
@@ -1254,6 +1244,10 @@ if (print_gen) then
    end if
 end if
 !
+!     Reactivate the print_cross option after the structure generation
+!
+print_cross=print_cross_backup
+!
 !     close debug unit if opened
 !
 if (do_debug) then
@@ -1317,7 +1311,6 @@ allocate(p_i(3,natoms,nbeads))
 if (print_samp) then
    print_cross=.false.
    print_gen=.false.
-   xdat_first=.true.
 !   open(unit=54,file="traj_samp_xi.dat",status="replace")
 !   if (coord_vasp) then
 !      open(unit=51,file="XDATCAR_samp",status="replace")
@@ -2290,7 +2283,6 @@ print_cross=print_cross_backup
 if (print_cross) then
    print_gen=.false.
    print_samp=.false.
-   xdat_first=.true.
    if (xi_pos_manual .lt. -10.d0 .or. xi_pos_manual .gt. 10.d0) then
       xi_pos_manual = 1.d0
    end if
@@ -2498,7 +2490,7 @@ if (print_cross) then
       write(15,*) " Structures written to traj_cross.xyz, xi-vals written to traj_cross_xi.dat"
       write(15,*) " The calculation will be stopped now. Remove the keyword to perform a "
       write(15,*) " a full rate calculation!"
-      write(*,*) "The PRINT_GEN option is activated and recrossing is finished."
+      write(*,*) "The PRINT_CROSS option is activated and recrossing is finished."
       write(*,*) " Structures written to traj_cross.xyz, xi-vals written to traj_cross_xi.dat"
       write(*,*) " The calculation will be stopped now. Remove the keyword to perform a "
       write(*,*) " a full rate calculation!"

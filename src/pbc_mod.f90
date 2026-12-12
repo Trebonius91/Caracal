@@ -82,8 +82,14 @@ integer::vasp_numbers(20) ! the element numbers header section (VASP)
 integer::nelems_vasp  ! number of elements in the header line
 !
 !     VASP unit cell vectors
+!     After a POSCAR file has been read in (subroutine vasp_cell_scale), the
+!     scaling factor is already applied to the lattice vectors: vasp_a_vec,
+!     vasp_b_vec and vasp_c_vec are the true unit cell vectors in Angstrom
+!     and vasp_scale is 1.0. vasp_scale_vec stores the factors (x,y,z) for 
+!     Cartesian positions in POSCAR files.
 !
-real(kind=8)::vasp_scale
+real(kind=8)::vasp_scale=1.d0
+real(kind=8)::vasp_scale_vec(3)=1.d0
 real(kind=8)::vasp_a_vec(3),vasp_b_vec(3),vasp_c_vec(3)
 ! for Hessian matrix and IR spectra calculations
 logical::calc_freq_int

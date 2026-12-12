@@ -63,6 +63,7 @@ real(kind=8) :: q_act_frac(3)  ! direct coordinates (CONTCAR)
 character(len=2) asym
 logical::converged
 logical::act_fix
+character(len=120)::xdat_comment  ! comment line of an XDATCAR frame
 !
 !     max. # of steps
 !
@@ -398,28 +399,24 @@ if (geoopt_algo .eq. "bfgs") then
 
          open(unit=50,file="CONTCAR",status="replace")
          write(50,'(a,i9,a)') "CONTCAR (step ",icycle,"), written by Caracal (explore.x)"
-         write(51,'(a,i9,a)') "step ",icycle,", written by Caracal (explore.x)"
+!
+!     Full header of the XDATCAR frame
+!
+         write(xdat_comment,'(a,i9,a)') "step ",icycle,", written by Caracal (explore.x)"
+         call xdatcar_head(51,xdat_comment,icycle)
          write(50,*) vasp_scale
-         write(51,*) vasp_scale
          write(50,*) vasp_a_vec
-         write(51,*) vasp_a_vec
          write(50,*) vasp_b_vec
-         write(51,*) vasp_b_vec
          write(50,*) vasp_c_vec
-         write(51,*) vasp_c_vec
          do i=1,nelems_vasp
            write(50,'(a,a)',advance="no") " ",trim(vasp_names(i))
-           write(51,'(a,a)',advance="no") " ",trim(vasp_names(i))
          end do
          write(50,*)
-         write(51,*)
          write(50,*) vasp_numbers(1:nelems_vasp)
-         write(51,*) vasp_numbers(1:nelems_vasp)
          if (vasp_selective) then
             write(50,*) "Selective dynamics"
          end if
          write(50,*) "Direct"
-         write(51,*) "Direct"
 !  
 !     As in usual CONTCAR files, give the positions in direct coordinates!
 !     convert them back from cartesians, by using the inverse matrix
@@ -674,28 +671,24 @@ else if (geoopt_algo .eq. "cg") then
 
          open(unit=50,file="CONTCAR",status="replace")
          write(50,'(a,i9,a)') "CONTCAR (step ",icycle,"), written by Caracal (explore.x)"
-         write(51,'(a,i9,a)') "step ",icycle,", written by Caracal (explore.x)"
+!
+!     Full header of the XDATCAR frame
+!
+         write(xdat_comment,'(a,i9,a)') "step ",icycle,", written by Caracal (explore.x)"
+         call xdatcar_head(51,xdat_comment,icycle)
          write(50,*) vasp_scale
-         write(51,*) vasp_scale
          write(50,*) vasp_a_vec
-         write(51,*) vasp_a_vec
          write(50,*) vasp_b_vec
-         write(51,*) vasp_b_vec
          write(50,*) vasp_c_vec
-         write(51,*) vasp_c_vec
          do i=1,nelems_vasp
            write(50,'(a,a)',advance="no") " ",trim(vasp_names(i))
-           write(51,'(a,a)',advance="no") " ",trim(vasp_names(i))
          end do
          write(50,*)
-         write(51,*)
          write(50,*) vasp_numbers(1:nelems_vasp)
-         write(51,*) vasp_numbers(1:nelems_vasp)
          if (vasp_selective) then
             write(50,*) "Selective dynamics"
          end if
          write(50,*) "Direct"
-         write(51,*) "Direct"
 !  
 !     As in usual CONTCAR files, give the positions in direct coordinates!
 !     convert them back from cartesians, by using the inverse matrix

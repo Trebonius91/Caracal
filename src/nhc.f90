@@ -63,7 +63,7 @@ eksum=0.d0
 !     For stick_coeff program: exclude the atoms of the gas phase molecule!
 !
 if (use_stick_coeff) then
-   do i=1,natoms-2
+   do i=1,natoms-stick_nat_mol
       if (at_move(i)) then
          do j=1,nbeads
             eksum=eksum+dot_product(p_i(:,i,j),p_i(:,i,j))/(2d0*mass(i))/nbeads/nbeads
@@ -135,7 +135,7 @@ end do
 !    For stick_coeff: exclude colliding molecule
 !
 if (use_stick_coeff) then
-   do i = 1, natoms-2
+   do i = 1, natoms-stick_nat_mol
       if (at_move(i)) then
          do j=1,nbeads
             do k = 1, 3
