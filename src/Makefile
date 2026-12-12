@@ -11,21 +11,25 @@ FC = mpifort
 #   GNU/Intel C compiler for the ASE wrapper
 CC = mpicc
 
-#   Location of the compiled and linked executables
-BINDIR = ~/bin
+#   Location of the compiled and linked executables (they are also
+#   copied into the ../bin directory of Caracal)
+BINDIR = $(HOME)/bin
 
-#   The Caracal library file 
+#   The Caracal library file
 LIBRARY = libcaracal.a
-CURRENT = $(shell pwd)
 
+#   Strip the executables after linking (comment out for debugging)
+STRIP = strip
+
+#   (The shell commands below are evaluated only once, due to :=)
 #   The Python.h header files for the ASE wrapper
-PYINCLUDES = $(shell python3-config --includes)
+PYINCLUDES := $(shell python3-config --includes)
 #   The absolute path of the directory with the Python files
-PYTHON_SRC_DIR = $(shell realpath ./C_API)
-#   For the final linking: the explicit location of the Python library
-PYTHON_LINK = $(shell python3-config --ldflags)
-#   The name of the Python library, depending on the current version
-PYTHON_LIB = -lpython$(shell python3 -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')")
+PYTHON_SRC_DIR := $(shell realpath ./C_API)
+#   For the final linking: the Python library flags, including -lpythonX.Y
+#   (--embed is needed for Python >= 3.8, older versions do not know it)
+PYTHON_LINK := $(shell python3-config --ldflags --embed 2>/dev/null || \
+     python3-config --ldflags)
 
 
 #   Location of the GULP package, if compiled with Caracal
@@ -38,8 +42,6 @@ PYTHON_LIB = -lpython$(shell python3 -c "import sys; print(f'{sys.version_info.m
 #   Comment in for the linking flags
 #GULPLINK = ${GULPDIR}/Src/${OSTYPE}/libgulp.a  ${GULPDIR}/Utils/pGFNFF/Src/libpGFNFF.a 
 
-#   The source files directory
-SRCDIR = src
 #   Fortran Compiler flags, should usually work
 FFLAGS = -cpp -fopenmp ${GULPFF} -fno-align-commons -DPARALLEL -fallow-argument-mismatch -O1 
 #FFLAGS = -cpp -fopenmp ${GULPFF} -fno-align-commons -fallow-argument-mismatch -O1
@@ -51,12 +53,12 @@ CFLAGS = ${PYINCLUDES} -O2 -DPYTHON_SRC_DIR=\"$(PYTHON_SRC_DIR)\"
 #   Link against ownstanding Lapack, BLAS and FFTW libraries (probably deprecated)
 #LINKFLAGS = -static-libgcc -fopenmp -llapack -lblas -lfftw3 -fno-align-commons # normal version 
 #   link against Intel MKL, has been tested with GNU Fortran MPI compiler
-LINKFLAGS = -fopenmp -static-libgcc ${PYINCLUDES} \
-     -DPYTHON_SRC_DIR=\"$(PYTHON_SRC_DIR)\" -L${MKLROOT}/lib/intel64 \
+#   (libgomp is added by -fopenmp, libgfortran by mpifort)
+LINKFLAGS = -fopenmp -static-libgcc -L${MKLROOT}/lib/intel64 \
      -Wl,--no-as-needed -lmkl_intel_lp64 -lmkl_gnu_thread -lmkl_core \
-     -lgomp -lpthread ${PYTHON_LINK} ${PYTHON_LIB} -lm -ldl 
+     -lpthread ${PYTHON_LINK} -lm -ldl
 
-LINKLIBS = -lgfortran
+LINKLIBS =
 
 #   Targets by default
 .PHONY: all
@@ -73,8 +75,9 @@ LINKLIBS = -lgfortran
 #    - TOMLF subroutines
 #    - tblite subroutines
 #    - Other analytic PES
-#    - program files
-OBJS = general.o evb_mod.o qmdff.o lm_module.o debug.o h2co_mod.o \
+#   (the program files are listed separately below, they are not
+#    put into the library)
+LIBOBJS = general.o evb_mod.o qmdff.o lm_module.o debug.o h2co_mod.o \
        pbc_mod.o fftw_mod.o xtb_mod.o inter_mace.o inter_uma.o ebk_mod.o \
        \
        moment.o ff_e.o eabh0.o thermo.o axis.o thermocal.o heat.o \
@@ -131,7 +134,7 @@ OBJS = general.o evb_mod.o qmdff.o lm_module.o debug.o h2co_mod.o \
        int2step.o sign_func.o krondel.o opt_irc.o sum_dv12.o \
        rpmd_check.o recross_serial.o dg_evb_init_par.o help.o\
        int_diff.o fact.o grad_test.o atomname.o lin_reg.o \
-       matrix_exp.o cholesky.o cholesky.o calc_rate_read.o \
+       matrix_exp.o cholesky.o calc_rate_read.o \
        calc_rate_info.o egrad_dg_evb.o egrad_treq.o calc_d2vec.o \
        transrot.o nhc.o orca_grad.o set_periodic.o box_image.o \
        ewald_recip.o bsplgen.o setchunk.o ewald_adjust.o ewald_fft.o \
@@ -149,12 +152,11 @@ OBJS = general.o evb_mod.o qmdff.o lm_module.o debug.o h2co_mod.o \
        mctc/io/read/gaussian.o mctc/io/read/genformat.o mctc/io/read/pdb.o \
        mctc/io/read/qchem.o mctc/io/read/turbomole.o \
        mctc/io/read/vasp.o mctc/io/read/xyz.o mctc/io/read.o \
-       mctc/io/resize.o mctc/io/structure.o mctc/io/symbols.o \
-       mctc/io/utils.o mctc/io/write/aims.o mctc/io/write/ctfile.o \
+       mctc/io/write/aims.o mctc/io/write/ctfile.o \
        mctc/io/write/gaussian.o mctc/io/write/genformat.o \
        mctc/io/write/pdb.o mctc/io/write/qchem.o mctc/io/write/turbomole.o \
        mctc/io/write/vasp.o mctc/io/write/xyz.o \
-       mctc/io/write.o mctc/env.o mctc/io.o mctc/version.o \
+       mctc/io/write.o mctc/io.o mctc/version.o \
        \
        dftd3/dftd3/cutoff.o dftd3/dftd3/blas.o dftd3/dftd3/damping.o \
        dftd3/dftd3/data/covrad.o dftd3/dftd3/data/r4r2.o \
@@ -218,8 +220,7 @@ OBJS = general.o evb_mod.o qmdff.o lm_module.o debug.o h2co_mod.o \
        tblite/lapack/getrs.o tblite/lapack.o tblite/scf/mixer/type.o \
        tblite/scf/mixer/broyden.o tblite/scf/mixer.o \
        tblite/scf/solver.o \
-       tblite/scf/iterator.o  tblite/container/type.o \
-       tblite/container/list.o tblite/container.o \
+       tblite/scf/iterator.o \
        tblite/ncoord/exp.o tblite/data/covrad_ceh.o \
        tblite/ncoord/ceh_std.o tblite/ncoord/ceh_en.o tblite/ncoord.o \
        tblite/toml.o tblite/param/serde.o \
@@ -269,10 +270,13 @@ OBJS = general.o evb_mod.o qmdff.o lm_module.o debug.o h2co_mod.o \
        egrad_nh3oh.o util_nh3oh.o main_h2co.o util_h2co.o \
        egrad_malon.o \
        \
-       C_API/wrap_mace.o C_API/wrap_uma.o \
-       \
-       qmdffgen.o evbopt.o dynamic.o explore.o calc_rate.o \
+       C_API/wrap_mace.o C_API/wrap_uma.o
+
+#   The program files (main programs of the executables)
+PROGOBJS = qmdffgen.o evbopt.o dynamic.o explore.o calc_rate.o \
        black_box.o poly_qmdff.o stick_coeff.o
+
+OBJS = $(LIBOBJS) $(PROGOBJS)
  
 EXES = qmdffgen.x dynamic.x evbopt.x explore.x calc_rate.x \
        black_box.x poly_qmdff.x stick_coeff.x
@@ -293,29 +297,36 @@ all: $(OBJS)  $(EXES)
 %.o: %.c
 	$(CC) $(CFLAGS) -c $< -o $@
 
-#    Create the library-file
-$(LIBRARY): $(OBJS)
-	ar -crusv $(LIBRARY) $(OBJS)
+#    Create the library-file (always from scratch: the archive stores
+#    only the file names without directory, so an update of single
+#    members can mix up equally named objects, e.g., type.o)
+$(LIBRARY): $(LIBOBJS)
+	rm -f $(LIBRARY)
+	ar -crs $(LIBRARY) $(LIBOBJS)
 
 
-#    Make finally the exetuables and copy them into the bin directory
-#    Generate the directory on the fly
+#    Make finally the exetuables and copy them into the bin directories
+#    Generate the directories on the fly
+#    The executables stay in src, such that they are only linked again
+#    if one of their objects has changed
 # $@ is the actual element on the list
-%.x: %.o libcaracal.a ${GULPLINK} 
-	${FC} ${LINKFLAGS} $^ $(LINKLIBS) -o $@ ; strip $@
-	$(shell mkdir -p ../bin)
+%.x: %.o $(LIBRARY) ${GULPLINK} 
+	${FC} ${LINKFLAGS} $^ $(LINKLIBS) -o $@
+	$(if $(STRIP),$(STRIP) $@)
+	mkdir -p ../bin $(BINDIR)
 	cp $@ ../bin/
-	mv $@ $(BINDIR) 
+	cp $@ $(BINDIR)/
 
 
 #    remove all object and executable data
 clean:
-	rm -f *.o $(PROG)
-	rm -f */*.o $(PROG)
-	rm -f */*/*.o $(PROG)
-	rm -f */*/*/*.o $(PROG)
-	rm -f *.x $(PROG) 
-	rm -f *.mod $(PROG)
-	rm -f libqmdff.a
-	rm ../bin/*.x
+	rm -f *.o
+	rm -f */*.o
+	rm -f */*/*.o
+	rm -f */*/*/*.o
+	rm -f *.x
+	rm -f *.mod
+	rm -f $(LIBRARY)
+	rm -rf C_API/__pycache__
+	rm -f ../bin/*.x
 
