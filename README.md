@@ -90,7 +90,7 @@ git clone git://github.com/Trebonius91/CARACAL.git
 Caracal is written in Fortran 90, with some minor parts in Fortran 77.
 For compilation, the following dependencies are required:
 
-- Standard Fortran 90 compiler (gfortran, ifort, etc.)
+- Standard Fortran 90 compiler (GNU gfortran or Intel ifx/ifort)
 - Lapack and BLAS
 - FFTW
 - MPI
@@ -103,6 +103,9 @@ Missing li6raries have no impact on the general functionality of Caracal.
 
 The Makefile, which is located in the main directory, should be modified to meet your system requirements, choosing a suitable set of compiler and required libraries
 (a separate configure file will be added in the future). 
+The compiler suite is chosen with the switch `COMPILER` at the beginning of the Makefile: `gnu` (gfortran/gcc with mpifort/mpicc, default), `intel` (Intel oneAPI ifx/icx with mpiifx/mpiicx) or `intel_classic` (ifort/icc with mpiifort/mpiicc).
+It can also be given on the command line, e.g., `make COMPILER=intel`; after a change, all files are compiled again automatically.
+The Intel MKL (LAPACK, BLAS, FFTW) is linked from `$MKLROOT`. 
 Since Caracal now includes an API to call machine-learned interatomic potential (MLIP) energies+gradients from ASE, up to date Fortran and C compilers need to be present, as well as a recent Python version. 
 If the latter differs too much from the first, broken dependencies can occur during linking.
 
@@ -110,7 +113,10 @@ After, this, copy it to the src directory and run
 ```
 $ make
 ```
-Currently, parallel make (-jN) is not recommended since problems with nested Fortran modules might arise.
+The dependencies between the Fortran modules are determined automatically, therefore parallel compilation is possible and much faster, e.g.:
+```
+$ make -j8
+```
 If the build is successful, the different programs of the package are located in the bin directory.
 
 If you want to use pGFN-FF as a PES description, the GULP program must be included as a patch. See [pGFN-FF with GULP](https://github.com/Trebonius91/CARACAL/wiki/dynamic#example-4-hh2-with-external-program) for how GULP can be obtained and the Caracal patch can be done.
