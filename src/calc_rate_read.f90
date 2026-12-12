@@ -330,9 +330,10 @@ do i = 1, nkey_lines
          call fatal
       end if
 !  
-!     calculate the frequency of print outs
+!     The frequency of print outs is calculated after all keywords are read
+!      (iwrite, see below), since dt_info is not known here
 !     
-      iwrite = nint(dtdump/dt_info*0.001d0)
+!      iwrite = nint(dtdump/dt_info*0.001d0)
    else if (keyword(1:16) .eq. 'RPMD_EN_TOL ') then
       read(record,*,iostat=readstat) names,energy_tol
       if (readstat .ne. 0) then
@@ -1770,9 +1771,10 @@ if (print_poly .ne. -5.d0) then
       if (keyword(1:11) .eq. 'TDUMP ') then
          read(record,*) names,dtdump
 !
-!     calculate the frequency of print outs
+!     calculate the frequency of print outs (dt and dtdump both in fs here; 
+!      dt_info is only set after this routine)
 !
-         iwrite = nint(dtdump/dt_info*0.001d0)
+         iwrite = max(1,nint(dtdump/dt))
       end if
    end do
 end if

@@ -786,8 +786,13 @@ end do
 !
 if (constrain .lt. 0 .or. print_gen .or. print_samp .or. print_cross) then
    if (use_calc_rate .or. use_stick_coeff .or. rank .eq. 0) then
-      if ((mod(istep,iwrite) .eq. 0) .or. (print_gen .and. mod(istep,print_gen_freq) .eq. 0) &
-          & .or. (print_cross .and. mod(istep,print_cross_freq) .eq. 0) .or. (print_samp .and. &
+!
+!     For calc_rate.x, the frames are only written by the PRINT_GEN, PRINT_SAMP
+!      and PRINT_CROSS options, each to its own file (not every iwrite steps)
+!
+      if ((mod(istep,iwrite) .eq. 0 .and. .not. use_calc_rate) .or. (print_gen .and. &
+          & mod(istep,print_gen_freq) .eq. 0) .or. (print_cross .and. &
+          & mod(istep,print_cross_freq) .eq. 0) .or. (print_samp .and. &
           &  mod(istep,print_samp_freq) .eq. 0 .and. samp_umbrella)) then
          if ((.not. use_calc_rate) .and. (.not. output_sparse .or. nbeads .eq. 1)) then
             write(28,*) natoms*nbeads
@@ -807,8 +812,10 @@ if (constrain .lt. 0 .or. print_gen .or. print_samp .or. print_cross) then
 !
 !     If the VASP formate is used for input, write new CONTCAR and new frame
 !       in XDATCAR files!
+!     For calc_rate.x also for more than one bead (first bead is written, as
+!       in the xyz files)
 !
-         if (coord_vasp  .and. nbeads .eq. 1 .and. .not. use_stick_coeff) then
+         if (coord_vasp  .and. (nbeads .eq. 1 .or. use_calc_rate) .and. .not. use_stick_coeff) then
             coord_mat(:,1)=vasp_a_vec(:)
             coord_mat(:,2)=vasp_b_vec(:)
             coord_mat(:,3)=vasp_c_vec(:)

@@ -2492,7 +2492,7 @@ if (print_cross) then
       write(15,*) " Structures written to traj_cross.xyz, xi-vals written to traj_cross_xi.dat"
       write(15,*) " The calculation will be stopped now. Remove the keyword to perform a "
       write(15,*) " a full rate calculation!"
-      write(*,*) "The PRINT_GEN option is activated and recrossing is finished."
+      write(*,*) "The PRINT_CROSS option is activated and recrossing is finished."
       write(*,*) " Structures written to traj_cross.xyz, xi-vals written to traj_cross_xi.dat"
       write(*,*) " The calculation will be stopped now. Remove the keyword to perform a "
       write(*,*) " a full rate calculation!"
